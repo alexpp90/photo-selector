@@ -11,6 +11,8 @@ import coil.request.ImageRequest
 import coil.size.Precision
 import coil.size.Scale
 import com.photoselector.core.model.ExifData
+import com.photoselector.core.storage.SourceKind
+import com.photoselector.core.storage.SourceKindClassifier
 import com.photoselectortoolbox.data.cache.ScoreDao
 import java.io.File
 import com.photoselectortoolbox.data.metadata.MetadataWriter
@@ -62,6 +64,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +80,27 @@ import kotlinx.coroutines.withContext
  * read before.
  */
 enum class SelectorFrame { PREVIOUS, CURRENT, NEXT }
+
+val SourceKind.isCloudProvider: Boolean
+    get() = this == SourceKind.CLOUD_OTHER
+
+val SourceKind.providerLabel: String
+    get() = when (this) {
+        SourceKind.PHONE_LIBRARY -> "local storage"
+        SourceKind.REMOVABLE -> "removable storage"
+        SourceKind.CAMERA_MTP -> "camera (MTP)"
+        SourceKind.CLOUD_OTHER -> "cloud storage"
+    }
+
+/**
+ * Recovery prompt raised on startup when uncommitted pending deletions from a
+ * previous killed session are found in the durable journal (PRP WP-11 / U-05).
+ */
+data class UncompletedDeletionsPrompt(
+    val uris: List<String>,
+    val count: Int = uris.size,
+    val message: String = SelectorLabels.uncompletedDeletionsMessage(count),
+)
 
 data class SelectorUiState(
     val images: List<ImageItem> = emptyList(),
@@ -109,14 +135,22 @@ data class SelectorUiState(
      */
     val snackbarMessage: String? = null,
     /**
-     * What, if anything, the snackbar's UNDO would actually reverse.
+     * Unified undo stack (newest first, up to [UndoPolicy.MAX_UNDO_HISTORY] = 20).
      *
-     * Null means no UNDO is drawn. `UndoPolicy` decides — a button that silently
-     * does nothing is worse than no button (REQUIREMENTS §2).
+     * Holds both deferred deletions ([UndoableOperation.RevertPendingDelete]) and
+     * completed moves ([UndoableOperation.ReverseMove]) in LIFO order.
      */
-    val undoOperation: UndoableOperation? = null,
-    /** A deletion removed from the list but not yet committed to disk. */
-    val pendingDeletion: PendingDeletion? = null,
+    val undoHistory: List<UndoableOperation> = emptyList(),
+    /**
+     * Whether the currently visible snackbar represents the top of [undoHistory]
+     * and should offer an inline UNDO button.
+     */
+    val snackbarUndoAvailable: Boolean = false,
+    /**
+     * Recovery prompt when uncommitted deletions from a killed session are found
+     * in the durable pending-delete journal.
+     */
+    val uncompletedDeletionsPrompt: UncompletedDeletionsPrompt? = null,
     val showDeleteConfirmation: Boolean = false,
     val groupingEnabled: Boolean = false,
     val groups: List<List<Int>> = emptyList(),
@@ -159,7 +193,50 @@ data class SelectorUiState(
     val ratingFilter: RatingFilter = RatingFilter.All,
     /** True when the folder's persisted SAF grant was revoked or the folder was moved/deleted. */
     val missingGrantPrompt: Boolean = false,
+    /** Storage provider classification for the opened folder (`U-30`). */
+    val sourceKind: SourceKind = SourceKind.PHONE_LIBRARY,
+    /** Whether a full cloud scan confirmation prompt is pending (`U-30`). */
+    val showCloudScanConfirmation: Boolean = false,
+    /** Whether images are sorted ascending by sharpness for worst-first reject triage (`U-34`). */
+    val sortWorstFirst: Boolean = false,
+    /** Optional sharpness stop-line threshold for worst-first reject triage (`U-34`). */
+    val sharpnessStopThreshold: Double? = null,
+    /** Session decision log counters (`U-33`, `U-35`). */
+    val sessionMovedCount: Int = 0,
+    val sessionCopiedCount: Int = 0,
+    val sessionDeletedCount: Int = 0,
+    val sessionKeptFileNames: Set<String> = emptySet(),
 ) {
+    /** Whether worst-first triage has reached or passed the configured sharpness stop-line (`U-34`). */
+    val hasReachedSharpnessThreshold: Boolean
+        get() {
+            if (!sortWorstFirst) return false
+            val threshold = sharpnessStopThreshold ?: return false
+            val score = currentImage?.scanResult?.sharpnessScore ?: return false
+            return score >= threshold
+        }
+
+    /** Total photos kept (moved + copied) in the current culling session (`U-33`, `U-35`). */
+    val sessionKeptCount: Int
+        get() = sessionMovedCount + sessionCopiedCount
+    /**
+     * What, if anything, the snackbar's UNDO would actually reverse.
+     *
+     * Null means no UNDO is drawn on the snackbar (e.g. for Copy, Scan complete,
+     * Error, or after the snackbar is dismissed), while [undoHistory] remains
+     * available to `Ctrl+Z`.
+     */
+    val undoOperation: UndoableOperation?
+        get() = if (snackbarUndoAvailable) undoHistory.firstOrNull() else null
+
+    /** The most recent deletion removed from the list but not yet committed to disk. */
+    val pendingDeletion: PendingDeletion?
+        get() = undoHistory.filterIsInstance<UndoableOperation.RevertPendingDelete>().firstOrNull()?.pending
+
+    /** All deletions currently held in [undoHistory] and not yet committed to disk. */
+    val pendingDeletions: List<PendingDeletion>
+        get() = undoHistory.filterIsInstance<UndoableOperation.RevertPendingDelete>().map { it.pending }
+
     /** The active images adhering to the rating filter. */
     val filteredImages: List<ImageItem>
         get() = if (ratingFilter is RatingFilter.All) {
@@ -280,7 +357,12 @@ class SelectorViewModel @Inject constructor(
     private var scoreRestoreJob: Job? = null
     private var scanJob: Job? = null
     private var groupingJob: Job? = null
-    private var deletionTimerJob: Job? = null
+
+    /**
+     * Session-scoped set of folder URIs for which the photographer has already
+     * confirmed permanent SAF deletion in this session (U-05).
+     */
+    private val confirmedDeleteFolders = mutableSetOf<String>()
 
     /**
      * Every URI ever published for this folder, including ones the photographer
@@ -308,6 +390,31 @@ class SelectorViewModel @Inject constructor(
     private val imageGrouper = ImageGrouper(context)
 
     init {
+        // While the undo history holds entries, the folder they operate on keeps its SAF grant even
+        // if the user opens another folder (finding D-10).
+        viewModelScope.launch {
+            _uiState
+                .map { state -> state.folderUri.takeIf { state.undoHistory.isNotEmpty() } }
+                .distinctUntilChanged()
+                .collect { folder -> settingsRepository.pinUndoHistoryFolder(folder) }
+        }
+
+        viewModelScope.launch {
+            settingsRepository.pendingDeleteJournal.take(1).collect { recovered ->
+                if (recovered.isNotEmpty()) {
+                    val sorted = recovered.toList()
+                    _uiState.update {
+                        it.copy(
+                            uncompletedDeletionsPrompt = UncompletedDeletionsPrompt(
+                                uris = sorted,
+                                count = sorted.size,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
         viewModelScope.launch {
             combine(
                 settingsRepository.groupingEnabled,
@@ -417,7 +524,7 @@ class SelectorViewModel @Inject constructor(
      * old folder's URIs and the screen stays empty with no error anywhere.
      */
     private fun resetSession() {
-        commitPendingDeletion()
+        commitAllPendingDeletions()
         discoveryJob?.cancel()
         visibleDimensionsJob?.cancel()
         backfillDimensionsJob?.cancel()
@@ -447,16 +554,28 @@ class SelectorViewModel @Inject constructor(
                 scanProgress = 0f,
                 scanStatusText = "",
                 snackbarMessage = null,
-                undoOperation = null,
-                pendingDeletion = null,
+                undoHistory = emptyList(),
+                snackbarUndoAvailable = false,
                 ratingFilter = RatingFilter.All,
                 missingGrantPrompt = false,
+                sourceKind = SourceKind.PHONE_LIBRARY,
+                showCloudScanConfirmation = false,
+                sortWorstFirst = false,
+                sessionMovedCount = 0,
+                sessionCopiedCount = 0,
+                sessionDeletedCount = 0,
+                sessionKeptFileNames = emptySet(),
             )
         }
     }
 
     fun selectFolder(uri: Uri) {
         resetSession()
+        val classifiedKind = runCatching {
+            val auth = uri.authority
+            if (auth.isNullOrBlank() || auth == "test") SourceKind.PHONE_LIBRARY
+            else SourceKindClassifier.classify(uri)
+        }.getOrDefault(SourceKind.PHONE_LIBRARY)
         discoveryJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -464,7 +583,8 @@ class SelectorViewModel @Inject constructor(
                     isEnumerating = true,
                     error = null,
                     missingGrantPrompt = false,
-                    folderUri = uri.toString()
+                    folderUri = uri.toString(),
+                    sourceKind = classifiedKind,
                 )
             }
 
@@ -731,9 +851,53 @@ class SelectorViewModel @Inject constructor(
 
     // ── Scanning, grouping, and the queue between them ───────────────────
 
-    fun startScan() {
-        if (_uiState.value.images.isEmpty()) return
+    fun startScan(forceCloudScan: Boolean = false) {
+        val state = _uiState.value
+        if (state.images.isEmpty()) return
+        if (!forceCloudScan && state.sourceKind.isCloudProvider) {
+            _uiState.update { it.copy(showCloudScanConfirmation = true) }
+            return
+        }
         applyWorkDecision(SelectorWorkQueue.request(workQueue, SelectorWork.SCAN))
+    }
+
+    fun confirmCloudScan() {
+        _uiState.update { it.copy(showCloudScanConfirmation = false) }
+        startScan(forceCloudScan = true)
+    }
+
+    fun dismissCloudScanConfirmation() {
+        _uiState.update { it.copy(showCloudScanConfirmation = false) }
+    }
+
+    /**
+     * Toggle Worst-First Reject Triage (`U-34`): sorts photos ascending by
+     * sharpness score (lowest sharpness first, unscored photos at the end) so
+     * obvious blurry/accidental shots can be deleted rapidly up to the stop-line.
+     */
+    fun toggleSortWorstFirst() {
+        _uiState.update { state ->
+            val enableWorstFirst = !state.sortWorstFirst
+            val sorted = if (enableWorstFirst) {
+                state.images.sortedWith(
+                    compareBy<ImageItem> { it.scanResult?.sharpnessScore == null }
+                        .thenBy { it.scanResult?.sharpnessScore ?: Double.MAX_VALUE }
+                        .thenBy { it.fileName.lowercase() }
+                )
+            } else {
+                state.images.sortedBy { it.fileName.lowercase() }
+            }
+            state.copy(
+                images = sorted,
+                currentIndex = 0,
+                sortWorstFirst = enableWorstFirst,
+            )
+        }
+        onFrameChanged()
+    }
+
+    fun setSharpnessStopThreshold(threshold: Double?) {
+        _uiState.update { it.copy(sharpnessStopThreshold = threshold) }
     }
 
     private fun requestGrouping(level: GroupingLevel) {
@@ -823,7 +987,7 @@ class SelectorViewModel @Inject constructor(
                         scanProgress = 1f,
                         scanStatusText = "",
                         snackbarMessage = SelectorLabels.scanCompleteMessage(analysed),
-                        undoOperation = null,
+                        snackbarUndoAvailable = false,
                     )
                 }
             } catch (e: CancellationException) {
@@ -903,14 +1067,12 @@ class SelectorViewModel @Inject constructor(
         _uiState.update { it.copy(showDeleteConfirmation = false) }
     }
 
+    fun requestDeleteCurrentImage() = requestDelete()
+
     /**
-     * Delete the current frame, skipping the dialog only when the file can be
-     * recovered from the system trash.
-     *
-     * Called from the labelled Delete control, the `Del` key and the context
-     * menu — never from a swipe. A swipe used to invoke this on the phone
-     * layout, which made the same horizontal gesture mean "next frame" in the
-     * viewer and "destroy this file" in the feed; that binding is gone.
+     * Delete the current frame, skipping the dialog when the file can be
+     * recovered from the system trash or when the photographer has already
+     * confirmed permanent deletion for this folder in the current session.
      */
     fun requestDelete() {
         val state = _uiState.value
@@ -918,8 +1080,9 @@ class SelectorViewModel @Inject constructor(
 
         val currentImage = state.images[state.currentIndex]
         val uri = Uri.parse(currentImage.uri)
+        val folderUri = state.folderUri
 
-        if (imageRepository.canTrash(uri)) {
+        if (imageRepository.canTrash(uri) || (folderUri != null && folderUri in confirmedDeleteFolders)) {
             deleteCurrentImage()
         } else {
             showDeleteConfirmation()
@@ -927,19 +1090,17 @@ class SelectorViewModel @Inject constructor(
     }
 
     /**
-     * Remove the current frame from the list now and delete it from disk when
-     * the undo window closes.
+     * Remove the current frame from the list now and push it onto the 20-deep
+     * [SelectorUiState.undoHistory] stack.
      *
-     * Nothing touches the file system here, which is what makes the UNDO
-     * trustworthy: reverting is a list insertion, so it cannot fail. The commit
-     * runs on [appScope] — a deletion that vanishes because the photographer
-     * backed out of the screen is a data-integrity bug, not a cancelled task.
+     * Nothing touches the file system until the entry is evicted past
+     * [UndoPolicy.MAX_UNDO_HISTORY], the folder changes, or the session exits,
+     * which makes `Ctrl+Z` / `UNDO` an infallible list insertion while in the folder.
      */
     fun deleteCurrentImage() {
-        // Another destructive action arriving closes the previous window.
-        commitPendingDeletion()
-
         val state = _uiState.value
+        state.folderUri?.let { confirmedDeleteFolders.add(it) }
+
         val (listState, pending) =
             DeferredDeletion.beginForCurrent(state.listState, System.currentTimeMillis())
                 ?: run {
@@ -947,42 +1108,65 @@ class SelectorViewModel @Inject constructor(
                     return
                 }
 
-        _uiState.update {
-            it.copy(
+        val operation = UndoPolicy.forPendingDelete(pending) ?: return
+        var evictedPendings: List<PendingDeletion> = emptyList()
+
+        _uiState.update { current ->
+            val pushResult = UndoPolicy.push(current.undoHistory, operation)
+            evictedPendings = pushResult.evictedPendingDeletions
+            current.copy(
                 images = listState.images,
                 currentIndex = listState.currentIndex,
                 showDeleteConfirmation = false,
-                pendingDeletion = pending,
                 snackbarMessage = SelectorLabels.deletedMessage(pending.slots.size),
-                undoOperation = UndoPolicy.forPendingDelete(pending),
+                undoHistory = pushResult.history,
+                snackbarUndoAvailable = true,
+                sessionDeletedCount = current.sessionDeletedCount + pending.slots.size,
             )
         }
         onFrameChanged()
-        // The frame is gone from the list and nothing has touched the disk. That
-        // second half is invisible, so it is said once.
         raiseHint(SelectorHint.DELETE_UNDO)
 
-        deletionTimerJob?.cancel()
-        deletionTimerJob = appScope.launch {
-            delay(DeferredDeletion.UNDO_WINDOW_MILLIS)
-            commitPendingDeletion()
+        appScope.launch {
+            settingsRepository.addPendingDeletes(pending.uris)
+        }
+
+        evictedPendings.forEach { evicted ->
+            commitPendingDeletion(evicted, state.folderUri)
         }
     }
 
     /**
-     * Write the pending deletion to disk.
+     * Commit every pending deletion currently in [SelectorUiState.undoHistory] to disk.
      *
-     * Triggered by the window closing, by another destructive or filing action,
-     * by a folder change, and by the screen being left ([onCleared]).
+     * Called when leaving the folder ([resetSession]) or when the ViewModel is
+     * cleared ([onCleared]).
      */
-    private fun commitPendingDeletion() {
-        val pending = _uiState.value.pendingDeletion ?: return
-        deletionTimerJob?.cancel()
-        deletionTimerJob = null
-        _uiState.update { it.copy(pendingDeletion = null) }
+    private fun commitAllPendingDeletions() {
+        val state = _uiState.value
+        val pendings = state.pendingDeletions
+        if (pendings.isEmpty()) return
+        val originFolderUri = state.folderUri
+        _uiState.update { current ->
+            val remaining = current.undoHistory.filterNot { it is UndoableOperation.RevertPendingDelete }
+            current.copy(
+                undoHistory = remaining,
+                snackbarUndoAvailable = current.snackbarUndoAvailable && remaining.isNotEmpty(),
+            )
+        }
+        pendings.forEach { pending ->
+            commitPendingDeletion(pending, originFolderUri)
+        }
+    }
 
-        val canTrash = pending.uris.all { imageRepository.canTrash(Uri.parse(it)) }
-
+    /**
+     * Write a single [pending] deletion to disk and remove its URIs from the
+     * durable pending-delete journal.
+     *
+     * If deleting any file fails while [originFolderUri] is still open, the
+     * frame is restored to the list and an error naming the photo is reported.
+     */
+    private fun commitPendingDeletion(pending: PendingDeletion, originFolderUri: String?) {
         appScope.launch {
             var failures = 0
             pending.uris.forEach { uri ->
@@ -994,32 +1178,88 @@ class SelectorViewModel @Inject constructor(
                 }
                 if (!deleted) failures++
             }
-
-            _uiState.update { state ->
-                val offered = state.undoOperation
-                // Only this deletion's own UNDO is rewritten. Once on disk, the
-                // list restore is honest only where the backend kept the file:
-                // a SAF delete is an unlink with nothing behind it, so the
-                // affordance disappears rather than lying about what it does.
-                if (offered is UndoableOperation.RevertPendingDelete &&
-                    offered.pending == pending
-                ) {
-                    state.copy(
-                        undoOperation = UndoPolicy.forCommittedDelete(pending.slots, canTrash),
-                    )
-                } else {
-                    state
-                }
-            }
+            settingsRepository.removePendingDeletes(pending.uris)
+            // The folder may have been left meanwhile; its grant was kept only for these entries.
+            originFolderUri?.let { settingsRepository.releaseFolderGrantIfUnreferenced(it) }
 
             if (failures > 0) {
+                val failedName = pending.slots.firstOrNull()?.image?.fileName ?: "image"
+                _uiState.update { state ->
+                    if (originFolderUri != null && state.folderUri == originFolderUri) {
+                        val restored = DeferredDeletion.revert(state.listState, pending)
+                        state.copy(
+                            images = restored.images,
+                            currentIndex = restored.currentIndex,
+                        )
+                    } else {
+                        state
+                    }
+                }
+                reportError("Could not delete $failedName")
+            }
+        }
+    }
+
+    /**
+     * Complete uncommitted deletions recovered from a previous killed session.
+     */
+    fun confirmUncompletedDeletions() {
+        val prompt = _uiState.value.uncompletedDeletionsPrompt ?: return
+        _uiState.update { state ->
+            val edit = OptimisticEdits.apply(state.listState, CurationAction.DELETE, prompt.uris)
+            state.copy(
+                images = edit.state.images,
+                currentIndex = edit.state.currentIndex,
+                uncompletedDeletionsPrompt = null,
+            )
+        }
+        appScope.launch {
+            val failures = mutableListOf<Pair<String, String?>>()
+            prompt.uris.forEach { uri ->
+                try {
+                    if (!imageRepository.deleteImage(context, Uri.parse(uri))) {
+                        failures += recoveredName(uri) to null
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("SelectorViewModel", "Recovery delete failed for $uri", e)
+                    failures += recoveredName(uri) to e.message
+                }
+            }
+            // Drop only the recovered entries: the journal may already hold deletions of
+            // the current session, which a wholesale clear would erase (D-9).
+            settingsRepository.removePendingDeletes(prompt.uris)
+            if (failures.isNotEmpty()) {
+                val names = failures.joinToString { it.first }
+                val reason = failures.firstNotNullOfOrNull { it.second }
                 reportError(
-                    if (failures == 1) "1 image could not be deleted"
-                    else "$failures images could not be deleted"
+                    if (failures.size == prompt.uris.size && failures.size == 1) {
+                        "Could not delete $names" + (reason?.let { ": $it" } ?: "")
+                    } else {
+                        "Could not delete ${failures.size} of ${prompt.uris.size} recovered photos: $names" +
+                            (reason?.let { " ($it)" } ?: "")
+                    }
                 )
             }
         }
     }
+
+    /**
+     * Keep photos from a previous killed session's uncommitted deletions and
+     * clear the recovery journal without deleting.
+     */
+    fun keepUncompletedDeletions() {
+        val prompt = _uiState.value.uncompletedDeletionsPrompt ?: return
+        _uiState.update { it.copy(uncompletedDeletionsPrompt = null) }
+        appScope.launch {
+            settingsRepository.removePendingDeletes(prompt.uris)
+        }
+    }
+
+    /** File name shown for a recovered journal entry, from the last segment of its document id. */
+    private fun recoveredName(uri: String): String =
+        Uri.parse(uri).lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: uri
 
     // ── Filing (optimistic) ──────────────────────────────────────────────
 
@@ -1044,11 +1284,9 @@ class SelectorViewModel @Inject constructor(
         val folderUri = state.folderUri ?: return
         if (state.images.isEmpty()) return
 
-        // A filing action is the next action: it closes any open undo window.
-        commitPendingDeletion()
-
         val before = _uiState.value.listState
-        val sourceUri = before.currentUri ?: return
+        val currentItem = before.images.getOrNull(before.currentIndex) ?: return
+        val sourceUri = currentItem.uri
         val edit = OptimisticEdits.applyToCurrent(before, action)
 
         _uiState.update {
@@ -1068,7 +1306,7 @@ class SelectorViewModel @Inject constructor(
                 ),
                 // Populated once the transfer reports where the file went; a
                 // move with no destination URI is not reversible.
-                undoOperation = null,
+                snackbarUndoAvailable = false,
             )
         }
         onFrameChanged()
@@ -1080,11 +1318,10 @@ class SelectorViewModel @Inject constructor(
             val result = try {
                 val sorting = settingsRepository.sortingEnabled.first()
                 val destination = Uri.parse(folderUri)
-                val source = Uri.parse(sourceUri)
                 if (action == CurationAction.COPY) {
-                    imageRepository.copyImage(context, source, destination, sorting)
+                    imageRepository.copyBundle(context, currentItem, destination, sorting)
                 } else {
-                    imageRepository.moveImage(context, source, destination, sorting)
+                    imageRepository.moveBundle(context, currentItem, destination, sorting)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1094,29 +1331,82 @@ class SelectorViewModel @Inject constructor(
             }
 
             if (result != null && result.success) {
+                _uiState.update { current ->
+                    current.copy(
+                        sessionMovedCount = if (action == CurationAction.MOVE) {
+                            current.sessionMovedCount + 1
+                        } else {
+                            current.sessionMovedCount
+                        },
+                        sessionCopiedCount = if (action == CurationAction.COPY) {
+                            current.sessionCopiedCount + 1
+                        } else {
+                            current.sessionCopiedCount
+                        },
+                        sessionKeptFileNames = current.sessionKeptFileNames + currentItem.fileName,
+                    )
+                }
                 val undo = UndoPolicy.forFiling(
                     action = action,
                     slots = edit.slots,
                     sourceUri = sourceUri,
                     destinationUri = result.destinationUri,
+                    destinationUris = result.destinationUris,
+                    parentDocumentId = result.parentDocumentId ?: currentItem.parentDocumentId,
                 )
-                _uiState.update { current ->
-                    // Only attach the undo if this action still owns the
-                    // snackbar; a later action must not inherit it.
-                    if (current.undoOperation == null && current.snackbarMessage != null) {
-                        current.copy(undoOperation = undo)
-                    } else {
-                        current
+                if (undo != null) pushFilingUndo(undo, folderUri, snackbarOffersUndo = true)
+                // A bundle that had to take a "-2" says which name it got; a plain transfer keeps
+                // the optimistic "Moved to Selection" already on screen.
+                val resultName = (result.destinationUri ?: result.destinationUris.firstOrNull())
+                    ?.let(SelectionActionLabels::displayNameOf)
+                if (resultName != null && resultName != currentItem.fileName) {
+                    _uiState.update {
+                        it.copy(
+                            snackbarMessage = SelectionActionLabels.suffixedConfirmation(
+                                action = if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY,
+                                selectionFolderName = it.selectionFolderName,
+                                resultName = resultName,
+                                relatedCount = (result.destinationUris.size - 1).coerceAtLeast(0),
+                            ),
+                        )
                     }
                 }
             } else if (result?.partial == true) {
                 rollbackFiling(edit.action, edit.slots)
-                reportError(result.error ?: "Copied to Selection — original could not be removed")
+                val folder = FilingAction.selectionFolderOrDefault(_uiState.value.selectionFolderName)
+                reportError(result.error ?: "Copied to $folder — original could not be removed")
+                // The verified copies in the destination are the photographer's data now, so the
+                // partial move stays undoable (Ctrl+Z): undo deletes exactly those copies while
+                // their originals still exist. The list item was restored above, hence no slots.
+                UndoPolicy.forFiling(
+                    action = action,
+                    slots = emptyList(),
+                    sourceUri = sourceUri,
+                    destinationUri = result.destinationUri,
+                    destinationUris = result.destinationUris,
+                    parentDocumentId = result.parentDocumentId ?: currentItem.parentDocumentId,
+                    copiesOfSurvivingOriginals = result.copiesOfSurvivingOriginals,
+                )?.let { pushFilingUndo(it, folderUri, snackbarOffersUndo = false) }
             } else {
                 rollbackFiling(edit.action, edit.slots)
                 val verb = if (action == CurationAction.COPY) "Copy" else "Move"
                 reportError("$verb failed: ${result?.error ?: "the file could not be transferred"}")
             }
+        }
+    }
+
+    private fun pushFilingUndo(undo: UndoableOperation, folderUri: String?, snackbarOffersUndo: Boolean) {
+        var evictedPendings: List<PendingDeletion> = emptyList()
+        _uiState.update { current ->
+            val pushResult = UndoPolicy.push(current.undoHistory, undo)
+            evictedPendings = pushResult.evictedPendingDeletions
+            current.copy(
+                undoHistory = pushResult.history,
+                snackbarUndoAvailable = snackbarOffersUndo && current.snackbarMessage != null,
+            )
+        }
+        evictedPendings.forEach { evicted ->
+            commitPendingDeletion(evicted, folderUri)
         }
     }
 
@@ -1126,7 +1416,7 @@ class SelectorViewModel @Inject constructor(
             state.copy(
                 images = restored.images,
                 currentIndex = restored.currentIndex,
-                undoOperation = null,
+                snackbarUndoAvailable = false,
             )
         }
     }
@@ -1134,31 +1424,32 @@ class SelectorViewModel @Inject constructor(
     // ── Undo ─────────────────────────────────────────────────────────────
 
     /**
-     * Reverse the last action, where `UndoPolicy` said that was possible.
+     * Pop and reverse the newest operation in [SelectorUiState.undoHistory].
      *
-     * The three cases are genuinely different operations, not one operation with
-     * flags: a pending delete is a list insertion, a committed delete is a trash
-     * restore, and a move is a file operation back into the opened folder.
+     * Supports up to [UndoPolicy.MAX_UNDO_HISTORY] (20) interleaved deletions
+     * and moves in LIFO order via `Ctrl+Z` / `⌘Z` or the snackbar `UNDO` button.
      */
     fun undoLastOperation() {
         val state = _uiState.value
-        when (val operation = state.undoOperation) {
+        val (operation, remainingHistory) = UndoPolicy.pop(state.undoHistory)
+        when (operation) {
             null -> return
 
             is UndoableOperation.RevertPendingDelete -> {
-                deletionTimerJob?.cancel()
-                deletionTimerJob = null
                 val restored = DeferredDeletion.revert(state.listState, operation.pending)
                 _uiState.update {
                     it.copy(
                         images = restored.images,
                         currentIndex = restored.currentIndex,
-                        pendingDeletion = null,
-                        undoOperation = null,
+                        undoHistory = remainingHistory,
+                        snackbarUndoAvailable = false,
                         snackbarMessage = null,
                     )
                 }
                 onFrameChanged()
+                appScope.launch {
+                    settingsRepository.removePendingDeletes(operation.pending.uris)
+                }
             }
 
             is UndoableOperation.RestoreFromTrash -> {
@@ -1167,7 +1458,8 @@ class SelectorViewModel @Inject constructor(
                     it.copy(
                         images = restored.images,
                         currentIndex = restored.currentIndex,
-                        undoOperation = null,
+                        undoHistory = remainingHistory,
+                        snackbarUndoAvailable = false,
                         snackbarMessage = null,
                     )
                 }
@@ -1192,23 +1484,52 @@ class SelectorViewModel @Inject constructor(
                     it.copy(
                         images = restored.images,
                         currentIndex = restored.currentIndex,
-                        undoOperation = null,
+                        undoHistory = remainingHistory,
+                        snackbarUndoAvailable = false,
                         snackbarMessage = null,
                     )
                 }
                 onFrameChanged()
                 appScope.launch {
                     val result = try {
-                        imageRepository.undoMove(
-                            context,
-                            Uri.parse(operation.destinationUri),
-                            Uri.parse(folderUri),
+                        imageRepository.undoMoveBundle(
+                            context = context,
+                            destinationUris = operation.destinationUris,
+                            rootFolderUri = Uri.parse(folderUri),
+                            parentDocumentId = operation.parentDocumentId,
+                            copiesOfSurvivingOriginals = operation.copiesOfSurvivingOriginals,
                         )
                     } catch (e: Exception) {
                         Log.e("SelectorViewModel", "Undo move failed", e)
                         null
                     }
+                    if (result?.success == true && result.notice != null) {
+                        _uiState.update { it.copy(snackbarMessage = result.notice, snackbarUndoAvailable = false) }
+                    }
+                    if (result?.success == true && result.notice == null) {
+                        val restoredName = (result.destinationUri ?: result.destinationUris.firstOrNull())
+                            ?.let(SelectionActionLabels::displayNameOf)
+                        if (restoredName != null && restoredName != SelectionActionLabels.displayNameOf(operation.sourceUri)) {
+                            _uiState.update {
+                                it.copy(
+                                    snackbarMessage = SelectionActionLabels.restoredAs(restoredName),
+                                    snackbarUndoAvailable = false,
+                                )
+                            }
+                        }
+                    }
                     if (result == null || !result.success) {
+                        _uiState.update { current ->
+                            val reapplied = OptimisticEdits.apply(
+                                current.listState,
+                                CurationAction.MOVE,
+                                operation.slots.map { it.uri },
+                            )
+                            current.copy(
+                                images = reapplied.state.images,
+                                currentIndex = reapplied.state.currentIndex,
+                            )
+                        }
                         reportError("Could not move the image back")
                     }
                 }
@@ -1216,9 +1537,9 @@ class SelectorViewModel @Inject constructor(
         }
     }
 
-    /** The snackbar has timed out or been dismissed; its undo goes with it. */
+    /** The snackbar has timed out or been dismissed; its inline undo goes with it. */
     fun dismissSnackbar() {
-        _uiState.update { it.copy(snackbarMessage = null, undoOperation = null) }
+        _uiState.update { it.copy(snackbarMessage = null, snackbarUndoAvailable = false) }
     }
 
     // ── Misc actions ─────────────────────────────────────────────────────
@@ -1352,7 +1673,7 @@ class SelectorViewModel @Inject constructor(
     /** Errors reach the photographer through the same snackbar as everything else. */
     private fun reportError(message: String) {
         _uiState.update {
-            it.copy(error = message, snackbarMessage = message, undoOperation = null)
+            it.copy(error = message, snackbarMessage = message, snackbarUndoAvailable = false)
         }
     }
 
@@ -1672,7 +1993,7 @@ class SelectorViewModel @Inject constructor(
      */
     override fun onCleared() {
         super.onCleared()
-        commitPendingDeletion()
+        commitAllPendingDeletions()
         cancelAllPrefetch()
     }
 

@@ -48,6 +48,54 @@ object ImageFormats {
     fun isRaw(fileName: String): Boolean = extensionOf(fileName) in RAW_EXTENSIONS
     fun isJpeg(fileName: String): Boolean = extensionOf(fileName) in JPEG_EXTENSIONS
     fun isTiff(fileName: String): Boolean = extensionOf(fileName) in TIFF_EXTENSIONS
+    fun isXmp(fileName: String): Boolean = extensionOf(fileName) == XMP_EXTENSION
+
+    /** True for any supported image format or a companion `.xmp` sidecar. */
+    fun isCompanionOrSupported(fileName: String): Boolean =
+        isSupported(fileName) || isXmp(fileName)
+
+    /**
+     * Name suffixes of a shot's derivatives: Lightroom edits (`-Edit`, `_Edit`) and Adobe Denoise
+     * results (`-Enhanced-NR`, `_Enhanced-NR`). They travel with their shot on Move, Trash and Undo
+     * (shared table `testdata/formats/companions.json`).
+     */
+    private val DERIVATIVE_SUFFIXES = listOf(EDIT_SUFFIX, "_Edit", "-Enhanced-NR", "_Enhanced-NR")
+
+    /** The derivative suffix [baseStem] ends with (it must have a shot name in front of it), or null. */
+    private fun derivativeSuffixOf(baseStem: String): String? =
+        DERIVATIVE_SUFFIXES.firstOrNull { baseStem.length > it.length && baseStem.endsWith(it, ignoreCase = true) }
+
+    /** True when [fileName] is a `-Edit` / `_Edit` / `-Enhanced-NR` / `_Enhanced-NR` derivative. */
+    fun isEditDerivative(fileName: String): Boolean =
+        derivativeSuffixOf(baseStemWithoutExtensions(fileName)) != null
+
+    /**
+     * Canonical lower-case shot stem used to group a shot's files within a single directory:
+     * - `IMG_0001.CR3`, `IMG_0001.JPG`, `IMG_0001.xmp` → `"img_0001"`
+     * - `IMG_0001.CR3.xmp` → `"img_0001"`
+     * - `IMG_0001-Edit.tif`, `IMG_0001_Edit.jpg`, `IMG_0001-Edit.xmp` → `"img_0001"`
+     */
+    fun shotStemOf(fileName: String): String {
+        val baseStem = baseStemWithoutExtensions(fileName)
+        val suffix = derivativeSuffixOf(baseStem)
+        val stripped = if (suffix != null) baseStem.dropLast(suffix.length) else baseStem
+        return stripped.lowercase()
+    }
+
+    private fun baseStemWithoutExtensions(fileName: String): String {
+        val name = fileName.substringAfterLast('/')
+        if (!name.contains('.')) return name
+        return if (isXmp(name)) {
+            val withoutXmp = name.substringBeforeLast('.')
+            if (withoutXmp.contains('.') && isSupported(withoutXmp)) {
+                withoutXmp.substringBeforeLast('.')
+            } else {
+                withoutXmp
+            }
+        } else {
+            name.substringBeforeLast('.')
+        }
+    }
 
     /** Where a file goes inside the Selection folder when File Sorting is on. */
     enum class SelectionSubfolder { RAW, JPEG, ROOT }

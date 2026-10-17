@@ -4,6 +4,19 @@ import com.photoselector.core.model.ExifData
 
 typealias PhotoItem = ImageItem
 
+/**
+ * A companion file grouped with a primary [ImageItem] at discovery time
+ * (e.g. a camera RAW twin when a processed JPEG is primary, an `.xmp` sidecar,
+ * or a Lightroom `-Edit` derivative).
+ */
+data class CompanionFile(
+    val uri: String,
+    val fileName: String,
+    val fileSize: Long = 0L,
+    val lastModified: Long = 0L,
+    val mimeType: String? = null,
+)
+
 data class ImageItem(
     val uri: String,
     val fileName: String,
@@ -16,6 +29,8 @@ data class ImageItem(
     val scanResult: ScanResult? = null,
     val groupId: Int? = null,
     val rating: Int = exifData?.rating ?: 0,
+    val companions: List<CompanionFile> = emptyList(),
+    val parentDocumentId: String? = null,
 ) {
     /** True when the image is wider than it is tall (or dimensions unknown). */
     val isLandscape: Boolean
@@ -26,4 +41,20 @@ data class ImageItem(
         get() = if (imageWidth > 0 && imageHeight > 0) {
             imageWidth.toFloat() / imageHeight.toFloat()
         } else null
+
+    /** The primary file followed by all grouped companion files. */
+    val allFiles: List<CompanionFile>
+        get() = listOf(
+            CompanionFile(
+                uri = uri,
+                fileName = fileName,
+                fileSize = fileSize,
+                lastModified = lastModified,
+                mimeType = mimeType,
+            )
+        ) + companions
+
+    /** True when any companion file is a camera RAW container. */
+    val hasRawCompanion: Boolean
+        get() = companions.any { com.photoselectortoolbox.domain.format.ImageFormats.isRaw(it.fileName) }
 }

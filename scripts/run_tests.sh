@@ -75,8 +75,9 @@ BLUE='\033[0;34m'
 DIM='\033[2m'
 NC='\033[0m'
 
-# Keep in sync with `--cov-fail-under` in .github/workflows/desktop.yml.
+# Keep in sync with `--cov-fail-under` in .github/workflows/desktop.yml and linux.yml.
 COV_FAIL_UNDER=60
+LINUX_COV_FAIL_UNDER=70
 
 have() { command -v "$1" &>/dev/null; }
 
@@ -515,12 +516,21 @@ if $run_linux; then
             fi
             if ! have pytest && ! have poetry; then
                 skip "pytest (linux-desktop)" "linux.yml:test" "neither poetry nor pytest found"
+            elif $quick; then
+                gate "pytest (products/linux-desktop, quick)" "$linux_ci_ref" \
+                    pyx pytest tests/ --tb=short -q
             elif py pytest --version &>/dev/null; then
-                gate "pytest (products/linux-desktop)" "$linux_ci_ref" \
-                    pyx pytest tests/ --tb=short -q
+                gate "pytest --cov-fail-under=$LINUX_COV_FAIL_UNDER (products/linux-desktop)" "$linux_ci_ref" \
+                    pyx pytest tests/ --tb=short -q -o faulthandler_timeout=120 \
+                        --cov=photo_selector_linux \
+                        --cov-report=term-missing:skip-covered \
+                        --cov-fail-under="$LINUX_COV_FAIL_UNDER"
             elif have pytest; then
-                gate "pytest (products/linux-desktop)" "$linux_ci_ref" \
-                    pyx pytest tests/ --tb=short -q
+                gate "pytest --cov-fail-under=$LINUX_COV_FAIL_UNDER (products/linux-desktop)" "$linux_ci_ref" \
+                    pyx pytest tests/ --tb=short -q -o faulthandler_timeout=120 \
+                        --cov=photo_selector_linux \
+                        --cov-report=term-missing:skip-covered \
+                        --cov-fail-under="$LINUX_COV_FAIL_UNDER"
             else
                 skip "pytest (linux-desktop)" "linux.yml:test" "pytest runner not found"
             fi
@@ -552,6 +562,8 @@ if have python3; then
         python3 scripts/check_readme_parity.py --check
     gate "no private-overlay material tracked" "repo-hygiene.yml:hygiene" \
         python3 scripts/check_private_paths.py
+    gate "release metadata consistent" "repo-hygiene.yml:hygiene" \
+        python3 scripts/release.py check
     gate "format contract manifest" "repo-hygiene.yml:hygiene" \
         python3 scripts/fetch_format_corpus.py --validate
     gate "format corpus tooling tests" "repo-hygiene.yml:hygiene" \
@@ -561,6 +573,7 @@ if have python3; then
 else
     skip "readme parity" "" "python3 not found"
     skip "no private-overlay material tracked" "" "python3 not found"
+    skip "release metadata consistent" "" "python3 not found"
     skip "format contract manifest" "" "python3 not found"
     skip "format corpus tooling tests" "" "python3 not found"
     skip "lab tooling tests" "" "python3 not found"

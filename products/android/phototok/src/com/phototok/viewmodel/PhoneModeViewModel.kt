@@ -1,29 +1,45 @@
 package com.phototok.viewmodel
 
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.photoselector.core.model.ExifData
+import com.photoselector.core.storage.ExternalVolume
+import com.photoselector.core.storage.SourceKind
+import com.photoselector.core.storage.SourceKindClassifier
 import com.phototok.data.model.ImageItem
 import com.phototok.data.model.PhoneSettings
 import com.phototok.data.model.RecentPath
+import com.phototok.data.model.SourceSettings
+import com.phototok.data.repository.CullingStats
+import com.phototok.data.repository.FavouritesRepository
 import com.phototok.data.repository.ImageRepository
+import com.phototok.data.repository.SeenRepository
 import com.phototok.data.repository.SettingsRepository
+import com.phototok.data.repository.StatsRepository
+import com.phototok.data.source.VolumeMonitor
 import com.phototok.di.ApplicationScope
+import com.phototok.domain.CardTransferJournal
 import com.phototok.domain.CollectionAction
 import com.phototok.domain.CopyMoveFeedback
+import com.phototok.domain.FeedOrderMode
 import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.FirstRunHint
 import com.phototok.domain.FirstRunHintText
 import com.phototok.domain.FolderScanInfo
 import com.phototok.domain.FolderScanLogic
+import com.phototok.domain.Milestones
 import com.phototok.domain.OptimisticFeed
 import com.phototok.domain.PendingDeleteLogic
 import com.phototok.domain.PhoneFeedOrdering
 import com.phototok.domain.PhotoFolders
 import com.phototok.domain.RelatedFiles
+import com.phototok.domain.ShareIntentBuilder
 import com.phototok.domain.SwipeAction
+import com.phototok.domain.SwipeRightVerb
+import com.phototok.domain.SystemFavouriteSync
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.math.abs
@@ -33,7 +49,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -51,6 +69,9 @@ data class PhoneModeUiState(
     val isDiscovering: Boolean = false,
     val sourceFolderUri: String? = null,
     val sourceFolderName: String = "",
+    val sourceKind: SourceKind = SourceKind.PHONE_LIBRARY,
+    val sourceVolumeUuid: String? = null,
+    val isCloudSource: Boolean = false,
     val collectionFolderUri: String? = null,
     val collectionFolderName: String = "",
     val leftSwipeAction: SwipeAction = SwipeAction.DEFAULT,
@@ -66,6 +87,8 @@ data class PhoneModeUiState(
     /** Hint keys already shown, so each explanation fires exactly once. */
     val seenFirstRunHints: Set<String> = emptySet(),
     // Settings (observed)
+    val swipeRightVerb: SwipeRightVerb = SwipeRightVerb.COPY,
+    val feedOrder: FeedOrderMode = FeedOrderMode.NEWEST_FIRST,
     val collectionAction: CollectionAction = CollectionAction.DEFAULT,
     val directDeleteConfirmEnabled: Boolean = true,
     val sortByOrientation: Boolean = false,
@@ -74,8 +97,10 @@ data class PhoneModeUiState(
     /** Index where portrait section starts (-1 = no split). */
     val portraitSectionStart: Int = -1,
     val showExifOverlay: Boolean = false,
-    /** Deletion applied to the UI but not yet finalized on disk (revertable). */
+    /** Top-of-stack deletion applied to the UI but not yet finalized on disk (revertable). */
     val pendingDelete: PendingDeleteLogic.Pending? = null,
+    /** Bounded LIFO stack of pending deletions (`U-18`). */
+    val undoStack: List<PendingDeleteLogic.Pending> = emptyList(),
     /** Whether collection/delete actions also move/delete same-name sibling files. */
     val moveRelatedFiles: Boolean = false,
     // Recent folders (landing quick-select)
@@ -92,6 +117,27 @@ data class PhoneModeUiState(
     val missingGrantPrompt: Boolean = false,
     /** When true, Selection folder is stored inside each scanned folder. */
     val selectionUseSourceRoot: Boolean = false,
+    /** In-place favourited photo URIs (`U-17`). */
+    val favouritedUris: Set<String> = emptySet(),
+    /** Count of seen photos in the active folder (`U-15`). */
+    val seenCountInFolder: Int = 0,
+    /** Per-folder `(seen, total)` summary map for the landing screen (`U-15`). */
+    val folderSeenProgress: Map<String, Pair<Int, Int>> = emptyMap(),
+    /** Currently mounted removable volumes (`U-14a`). */
+    val mountedVolumes: List<ExternalVolume> = emptyList(),
+    /** Session and lifetime culling statistics (`U-19`). */
+    val cullingStats: CullingStats = CullingStats(),
+    /** Milestone celebration banner text (`U-19`). */
+    val celebrationBanner: String? = null,
+    val celebrationsEnabled: Boolean = true,
+    /** "Done with this card" sheet state (`U-14c`). */
+    val showCardDoneSheet: Boolean = false,
+    val cardCopiedCount: Int = 0,
+    val cardDeletedCount: Int = 0,
+    val cardClearStep: Int = 0,
+    val cardClearComplete: Boolean = false,
+    /** Optional API 30+ batch MediaStore request (`U-17`, `U-18`). */
+    val pendingIntentSenderRequest: SystemFavouriteSync.BatchIntentRequest? = null,
 )
 
 data class ReloadPrompt(
@@ -103,7 +149,15 @@ data class ReloadPrompt(
 
 /** True when there is a pending deletion that can still be reverted. */
 val PhoneModeUiState.canRevert: Boolean
-    get() = pendingDelete != null
+    get() = pendingDelete != null || undoStack.isNotEmpty()
+
+/** Set of image URIs that have a RAW companion in [PhoneModeUiState.allImages] (`U-12`). */
+val PhoneModeUiState.rawCompanionUris: Set<String>
+    get() = images.filter { RelatedFiles.hasRawCompanion(allImages, it) }.map { it.uri }.toSet()
+
+/** Set of recent-path URIs whose removable volume is currently unmounted (`U-09`, `U-14a`). */
+val PhoneModeUiState.unmountedRecentUris: Set<String>
+    get() = recentPaths.filter { !VolumeMonitor.isRecentPathMounted(it, mountedVolumes) }.map { it.uri }.toSet()
 
 data class ActionFeedback(
     val message: String,
@@ -126,10 +180,30 @@ class PhoneModeViewModel @Inject constructor(
     private val imageRepository: ImageRepository,
     private val settingsRepository: SettingsRepository,
     @ApplicationScope private val appScope: CoroutineScope,
+    private val seenRepository: SeenRepository,
+    private val favouritesRepository: FavouritesRepository,
+    private val statsRepository: StatsRepository,
+    private val volumeMonitor: VolumeMonitor,
 ) : ViewModel() {
+
+    constructor(
+        imageRepository: ImageRepository,
+        settingsRepository: SettingsRepository,
+        appScope: CoroutineScope,
+    ) : this(
+        imageRepository = imageRepository,
+        settingsRepository = settingsRepository,
+        appScope = appScope,
+        seenRepository = SeenRepository(),
+        favouritesRepository = FavouritesRepository(),
+        statsRepository = StatsRepository(),
+        volumeMonitor = VolumeMonitor(),
+    )
 
     private val _uiState = MutableStateFlow(PhoneModeUiState())
     val uiState: StateFlow<PhoneModeUiState> = _uiState.asStateFlow()
+
+    internal val cardTransferJournal = CardTransferJournal()
 
     private val loadedExifCache = object : LinkedHashMap<String, ExifData>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ExifData>?): Boolean =
@@ -139,6 +213,7 @@ class PhoneModeViewModel @Inject constructor(
     /** Active folder-discovery collection; cancelled when a new folder is selected. */
     private var discoveryJob: Job? = null
     private var dimensionsJob: Job? = null
+    private var sourceSettingsJob: Job? = null
 
     /**
      * Every URI published for the current folder. Discovery streams cumulative
@@ -159,6 +234,12 @@ class PhoneModeViewModel @Inject constructor(
      */
     private var newestFirstReorderAllowed = true
 
+    /** Whether a per-SourceKind SourceSettings emission has arrived. */
+    private var hasSourceSettingsEmission = false
+
+    /** Whether the one-time cloud MOVE->COPY notice has been shown in this session. */
+    private var cloudMoveCoercedNoticeShown = false
+
     companion object {
         private const val TAG = "PhoneModeVM"
         private const val MAX_EXIF_CACHE_SIZE = 30
@@ -166,11 +247,93 @@ class PhoneModeViewModel @Inject constructor(
 
         /** Dimension results are applied to the UI state in batches of this size. */
         internal const val DIMENSION_BATCH_SIZE = 24
+
+        internal fun classifyUri(uri: Uri, volumes: List<ExternalVolume> = emptyList()): SourceKind {
+            val auth = uri.authority
+            // Shorthand URIs in unit tests (e.g. content://tree/photos) lack a dotted package authority.
+            if (auth.isNullOrBlank() || !auth.contains('.')) {
+                return SourceKind.PHONE_LIBRARY
+            }
+            return SourceKindClassifier.classify(uri, volumes)
+        }
     }
 
     init {
         observeSettings()
+        observeRepositories()
         restoreLastFolders()
+    }
+
+    private fun observeRepositories() {
+        // Deletions still on the undo stack reference their folder, so its grant outlives a switch
+        // to another folder until they are committed (D-10).
+        viewModelScope.launch {
+            _uiState
+                .map { if (it.undoStack.isNotEmpty() || it.pendingDelete != null) it.sourceFolderUri else null }
+                .distinctUntilChanged()
+                .collect { settingsRepository.pinUndoHistoryFolder(it) }
+        }
+        viewModelScope.launch {
+            favouritesRepository.favouritedUris.collect { favs ->
+                _uiState.update { it.copy(favouritedUris = favs) }
+            }
+        }
+        viewModelScope.launch {
+            statsRepository.stats.collect { stats ->
+                _uiState.update { it.copy(cullingStats = stats) }
+            }
+        }
+        viewModelScope.launch {
+            volumeMonitor.mountedVolumes.collect { volumes ->
+                _uiState.update { it.copy(mountedVolumes = volumes) }
+            }
+        }
+        viewModelScope.launch {
+            volumeMonitor.unmountEvents.collect { unmountedUuid ->
+                handleVolumeUnmounted(unmountedUuid)
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.folderSeenProgressMap.collect { map ->
+                _uiState.update { it.copy(folderSeenProgress = map) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.celebrationsEnabled.collect { enabled ->
+                _uiState.update { it.copy(celebrationsEnabled = enabled) }
+            }
+        }
+    }
+
+    private fun handleVolumeUnmounted(unmountedUuid: String?) {
+        val state = _uiState.value
+        if (state.sourceKind != SourceKind.REMOVABLE) return
+        val currentUuid = state.sourceVolumeUuid
+        if (unmountedUuid != null && currentUuid != null && !currentUuid.equals(unmountedUuid, ignoreCase = true)) {
+            return
+        }
+        // Surprise unmount while viewing a removable card: abort discovery and return to landing safely.
+        discoveryJob?.cancel()
+        dimensionsJob?.cancel()
+        publishedUris.clear()
+        dimensionsResolved.clear()
+        _uiState.update {
+            it.copy(
+                images = emptyList(),
+                allImages = emptyList(),
+                currentIndex = 0,
+                portraitSectionStart = -1,
+                isLoading = false,
+                isDiscovering = false,
+                pendingDelete = null,
+                undoStack = emptyList(),
+                showCardDoneSheet = false,
+                lastActionFeedback = ActionFeedback(
+                    message = "Card disconnected — progress saved",
+                    isError = false,
+                ),
+            )
+        }
     }
 
     // ── Settings observation ──────────────────────────────────────────────
@@ -181,26 +344,39 @@ class PhoneModeViewModel @Inject constructor(
         viewModelScope.launch {
             var previous: PhoneSettings? = null
             settingsRepository.phoneSettings.collect { s ->
-                _uiState.update {
-                    it.copy(
-                        collectionAction = s.collectionAction,
-                        directDeleteConfirmEnabled = s.directDeleteConfirmEnabled,
-                        sortByOrientation = s.sortByOrientation,
-                        randomizeOrder = s.randomizeOrder,
-                        fileTypeFilter = s.fileTypeFilter,
-                        leftSwipeAction = s.leftSwipeAction,
-                        showExifOverlay = s.showExifOverlay,
-                        moveRelatedFiles = s.moveRelatedFiles,
-                        recentPathsEnabled = s.recentPathsEnabled,
-                        recentPathsCount = s.recentPathsCount,
-                        recentPaths = s.recentPaths,
-                        seenFirstRunHints = s.seenFirstRunHints,
-                        selectionUseSourceRoot = s.selectionUseSourceRoot,
-                    )
+                val derivedOrder = FeedOrderMode.fromLegacyFlags(s.sortByOrientation, s.randomizeOrder)
+                val derivedVerb = SwipeRightVerb.fromCollectionAction(s.collectionAction)
+                _uiState.update { state ->
+                    if (!hasSourceSettingsEmission || state.sourceKind == SourceKind.PHONE_LIBRARY) {
+                        state.copy(
+                            collectionAction = s.collectionAction,
+                            swipeRightVerb = if (hasSourceSettingsEmission) state.swipeRightVerb else derivedVerb,
+                            feedOrder = if (hasSourceSettingsEmission) state.feedOrder else derivedOrder,
+                            directDeleteConfirmEnabled = s.directDeleteConfirmEnabled,
+                            sortByOrientation = s.sortByOrientation,
+                            randomizeOrder = s.randomizeOrder,
+                            fileTypeFilter = s.fileTypeFilter,
+                            leftSwipeAction = s.leftSwipeAction,
+                            showExifOverlay = s.showExifOverlay,
+                            moveRelatedFiles = s.moveRelatedFiles,
+                            recentPathsEnabled = s.recentPathsEnabled,
+                            recentPathsCount = s.recentPathsCount,
+                            recentPaths = s.recentPaths,
+                            seenFirstRunHints = s.seenFirstRunHints,
+                        )
+                    } else {
+                        state.copy(
+                            showExifOverlay = s.showExifOverlay,
+                            recentPathsEnabled = s.recentPathsEnabled,
+                            recentPathsCount = s.recentPathsCount,
+                            recentPaths = s.recentPaths,
+                            seenFirstRunHints = s.seenFirstRunHints,
+                        )
+                    }
                 }
                 val prev = previous
                 previous = s
-                if (prev != null) {
+                if (prev != null && (!hasSourceSettingsEmission || _uiState.value.sourceKind == SourceKind.PHONE_LIBRARY)) {
                     if (s.fileTypeFilter != prev.fileTypeFilter &&
                         _uiState.value.allImages.isNotEmpty()
                     ) {
@@ -231,6 +407,70 @@ class PhoneModeViewModel @Inject constructor(
                 }
             }
         }
+        observeSourceSettingsForKind(SourceKind.PHONE_LIBRARY)
+    }
+
+    private fun observeSourceSettingsForKind(kind: SourceKind) {
+        sourceSettingsJob?.cancel()
+        sourceSettingsJob = viewModelScope.launch {
+            var previous: SourceSettings? = null
+            settingsRepository.sourceSettingsFlow(kind).collect { src ->
+                hasSourceSettingsEmission = true
+                val isCloud = kind == SourceKind.CLOUD_OTHER
+                val effectiveVerb = if (isCloud && src.swipeRightVerb == SwipeRightVerb.MOVE) {
+                    SwipeRightVerb.COPY
+                } else {
+                    src.swipeRightVerb
+                }
+                val effectiveCollectionAction = if (isCloud && src.collectionAction == CollectionAction.MOVE) {
+                    CollectionAction.COPY
+                } else {
+                    src.collectionAction
+                }
+                val effectiveLeftSwipe = if (isCloud && src.leftSwipeAction == SwipeAction.MOVE) {
+                    SwipeAction.COPY
+                } else {
+                    src.leftSwipeAction
+                }
+
+                _uiState.update { state ->
+                    state.copy(
+                        swipeRightVerb = effectiveVerb,
+                        collectionAction = effectiveCollectionAction,
+                        feedOrder = src.feedOrder,
+                        sortByOrientation = src.sortByOrientation,
+                        randomizeOrder = src.randomizeOrder,
+                        fileTypeFilter = src.fileTypeFilter,
+                        moveRelatedFiles = src.moveRelatedFiles,
+                        directDeleteConfirmEnabled = src.directDeleteConfirmEnabled,
+                        leftSwipeAction = effectiveLeftSwipe,
+                        collectionFolderUri = src.collectionFolderUri ?: state.collectionFolderUri,
+                        leftSwipeFolderUri = src.leftSwipeFolderUri ?: state.leftSwipeFolderUri,
+                    )
+                }
+
+                if (isCloud && !cloudMoveCoercedNoticeShown &&
+                    (src.swipeRightVerb == SwipeRightVerb.MOVE || src.leftSwipeAction == SwipeAction.MOVE)
+                ) {
+                    cloudMoveCoercedNoticeShown = true
+                    showFeedback("Cloud source — copying instead of moving to keep originals safe")
+                }
+
+                val prev = previous
+                previous = src
+                if (prev != null) {
+                    if (src.fileTypeFilter != prev.fileTypeFilter &&
+                        _uiState.value.allImages.isNotEmpty()
+                    ) {
+                        refilterAndSort()
+                    } else if (src.feedOrder != prev.feedOrder &&
+                        _uiState.value.images.isNotEmpty()
+                    ) {
+                        resortImages()
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun resolveFolderName(uri: String?, fallback: String): String {
@@ -247,6 +487,10 @@ class PhoneModeViewModel @Inject constructor(
 
     /** Re-open a previously used source folder from the recents list. */
     fun selectRecentPath(path: RecentPath) {
+        if (!VolumeMonitor.isRecentPathMounted(path, _uiState.value.mountedVolumes)) {
+            showFeedback("${path.displayName} is not connected", isError = true)
+            return
+        }
         selectSourceFolder(Uri.parse(path.uri))
     }
 
@@ -270,6 +514,41 @@ class PhoneModeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Quick-start for a mounted removable volume (`SD Card / USB Reader` card on landing, `U-09` / `U-14a`).
+     */
+    fun selectRemovableVolume(volume: ExternalVolume?, onLaunchPicker: (Uri?) -> Unit) {
+        val uuid = volume?.uuid
+        val initialUri = if (!uuid.isNullOrBlank()) {
+            android.provider.DocumentsContract.buildTreeDocumentUri(
+                "com.android.externalstorage.documents",
+                "$uuid:DCIM",
+            )
+        } else {
+            null
+        }
+        if (initialUri == null) {
+            onLaunchPicker(null)
+            return
+        }
+        viewModelScope.launch {
+            val name = imageRepository.prepareSourceFolder(initialUri)
+            if (name != null) {
+                selectSourceFolder(initialUri)
+            } else {
+                onLaunchPicker(initialUri)
+            }
+        }
+    }
+
+    /**
+     * Quick-start for the first mounted removable volume (`SD Card / USB Reader` card on landing).
+     */
+    fun selectSdCardFolder(onLaunchPicker: (Uri?) -> Unit) {
+        val vol = _uiState.value.mountedVolumes.firstOrNull { it.isRemovable }
+        selectRemovableVolume(vol, onLaunchPicker)
+    }
+
     private fun restoreLastFolders() {
         viewModelScope.launch {
             settingsRepository.reconcilePersistedGrants()
@@ -289,6 +568,24 @@ class PhoneModeViewModel @Inject constructor(
         publishedUris.clear()
         dimensionsResolved.clear()
         _uiState.update { it.copy(emptyFolderMessage = null, missingGrantPrompt = false) }
+
+        val kind = classifyUri(uri, _uiState.value.mountedVolumes)
+        val volUuid = SourceKindClassifier.extractRemovableUuid(uri)
+        val isCloud = kind == SourceKind.CLOUD_OTHER
+        observeSourceSettingsForKind(kind)
+
+        _uiState.update {
+            it.copy(
+                emptyFolderMessage = null,
+                missingGrantPrompt = false,
+                sourceKind = kind,
+                sourceVolumeUuid = volUuid,
+                isCloudSource = isCloud,
+                showCardDoneSheet = false,
+                cardClearStep = 0,
+                cardClearComplete = false,
+            )
+        }
         discoveryJob = viewModelScope.launch {
             // The previous folder's feed is dropped up front: batches are merged
             // by appending, so a stale list would be prefixed to the new folder.
@@ -340,6 +637,32 @@ class PhoneModeViewModel @Inject constructor(
         }
     }
 
+    private data class ActiveFeedConfig(
+        val fileTypeFilter: FileTypeFilter,
+        val feedOrder: FeedOrderMode,
+        val sortByOrientation: Boolean,
+        val randomizeOrder: Boolean,
+    )
+
+    private suspend fun resolveActiveFeedConfig(): ActiveFeedConfig {
+        val state = _uiState.value
+        if (hasSourceSettingsEmission) {
+            return ActiveFeedConfig(
+                fileTypeFilter = state.fileTypeFilter,
+                feedOrder = state.feedOrder,
+                sortByOrientation = state.sortByOrientation,
+                randomizeOrder = state.randomizeOrder,
+            )
+        }
+        val phone = settingsRepository.phoneSettings.first()
+        return ActiveFeedConfig(
+            fileTypeFilter = phone.fileTypeFilter,
+            feedOrder = FeedOrderMode.fromLegacyFlags(phone.sortByOrientation, phone.randomizeOrder),
+            sortByOrientation = phone.sortByOrientation,
+            randomizeOrder = phone.randomizeOrder,
+        )
+    }
+
     /**
      * Shared tail of folder selection: stream, filter, order, publish.
      *
@@ -358,27 +681,26 @@ class PhoneModeViewModel @Inject constructor(
         publishedUris.clear()
         dimensionsResolved.clear()
         userHasNavigated = false
-        // Read once here rather than per batch: on a fresh launch the observed
-        // settings may not have emitted into uiState yet.
-        val settings = settingsRepository.phoneSettings.first()
+        val config = resolveActiveFeedConfig()
         newestFirstReorderAllowed = targetUriToKeep == null
 
         try {
             imageRepository.discoverImages(folderUri).collect { discovered ->
-                publishBatch(discovered, settings, targetUriToKeep)
+                publishBatch(discovered, config, targetUriToKeep)
             }
             // Enumeration finished:
-            // If not randomized, sort cumulative list chronologically to guarantee whole folder order,
+            // If not randomized, sort cumulative list according to active feedOrder to guarantee whole folder order,
             // while preserving current item or targetUriToKeep.
             val current = _uiState.value
             val uriToPreserve = targetUriToKeep
                 ?: current.images.getOrNull(current.currentIndex)?.uri
-            val filtered = PhoneFeedOrdering.filterByType(current.allImages, settings.fileTypeFilter)
-            val sorted = if (!settings.randomizeOrder && current.allImages.isNotEmpty()) {
+            val filtered = PhoneFeedOrdering.filterByType(current.allImages, config.fileTypeFilter)
+            val seenUris = seenRepository.filterSeenUris(filtered, folderUri.toString())
+            val sorted = if (!config.randomizeOrder && config.feedOrder != FeedOrderMode.SHUFFLE && current.allImages.isNotEmpty()) {
                 PhoneFeedOrdering.order(
-                    filtered,
-                    randomize = false,
-                    sortByOrientation = settings.sortByOrientation,
+                    images = filtered,
+                    mode = config.feedOrder,
+                    seenUris = seenUris,
                 )
             } else {
                 PhoneFeedOrdering.Result(current.images, current.portraitSectionStart)
@@ -427,9 +749,11 @@ class PhoneModeViewModel @Inject constructor(
                     images = sorted.images,
                     previousMaxLastModified = previousScanInfo.maxLastModified,
                     userHasNavigated = userHasNavigated,
-                    randomized = settings.randomizeOrder,
+                    randomized = config.randomizeOrder,
                     preservedUri = uriToPreserve,
                     currentIndex = current.currentIndex,
+                    mode = config.feedOrder,
+                    seenUris = seenUris,
                 )
                 val updatedScan = FolderScanLogic.computeUpdatedScanInfo(
                     images = sorted.images,
@@ -444,11 +768,21 @@ class PhoneModeViewModel @Inject constructor(
                 "No supported photos found in $fName"
             } else null
 
+            val seenCount = seenRepository.countSeen(sorted.images, folderUri.toString())
+            if (sorted.images.isNotEmpty()) {
+                settingsRepository.setFolderSeenProgress(
+                    folderUri = folderUri.toString(),
+                    seenCount = seenCount,
+                    totalCount = sorted.images.size,
+                )
+            }
+
             _uiState.update {
                 it.copy(
                     images = sorted.images,
                     portraitSectionStart = sorted.portraitSectionStart,
                     currentIndex = newIndex,
+                    seenCountInFolder = seenCount,
                     isLoading = false,
                     isDiscovering = false,
                     reloadPrompt = promptToSet,
@@ -489,15 +823,10 @@ class PhoneModeViewModel @Inject constructor(
 
     /**
      * Merge one discovery batch into the feed.
-     *
-     * Until the user swipes (and unless a specific photo is being kept), each batch
-     * re-orders the whole feed so index 0 is always the newest photo found so far.
-     * Once the user has navigated, batches are **appended** only, so a photo they
-     * already swiped past cannot jump back in front of them while the folder loads.
      */
     private fun publishBatch(
         discovered: List<ImageItem>,
-        settings: PhoneSettings,
+        config: ActiveFeedConfig,
         targetUriToKeep: String? = null,
     ) {
         val state = _uiState.value
@@ -509,23 +838,23 @@ class PhoneModeViewModel @Inject constructor(
         }
         publishedUris += fresh.map { it.uri }
 
-        val freshFiltered = PhoneFeedOrdering.filterByType(fresh, settings.fileTypeFilter)
+        val allCombined = state.allImages + fresh
+        val seenUris = seenRepository.filterSeenUris(allCombined, state.sourceFolderUri)
+        val freshFiltered = PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
         val merged = PhoneFeedOrdering.appendBatch(
             current = state.images,
             fresh = freshFiltered,
-            randomize = settings.randomizeOrder,
-            sortByOrientation = settings.sortByOrientation,
-            // Until the user swipes, keep the newest-known photo at index 0 (nothing can
-            // jump under their thumb); afterwards batches only append.
+            mode = config.feedOrder,
             reorder = newestFirstReorderAllowed && !userHasNavigated,
+            currentIndex = state.currentIndex,
+            seenUris = seenUris,
         )
 
-        // Resolved outside the update lambda so it runs exactly once per batch.
         val nextIndex = resolveFeedIndex(state.currentIndex, merged.images.size, targetUriToKeep, merged.images)
 
         _uiState.update {
             it.copy(
-                allImages = state.allImages + fresh,
+                allImages = allCombined,
                 images = merged.images,
                 portraitSectionStart = merged.portraitSectionStart,
                 currentIndex = nextIndex,
@@ -582,10 +911,13 @@ class PhoneModeViewModel @Inject constructor(
     // ── Sorting ───────────────────────────────────────────────────────────
 
     private suspend fun sortImages(images: List<ImageItem>): PhoneFeedOrdering.Result {
-        // Read from the repository (not uiState) to avoid a race on first load,
-        // before the observed settings have emitted.
-        val settings = settingsRepository.phoneSettings.first()
-        return PhoneFeedOrdering.order(images, settings.randomizeOrder, settings.sortByOrientation)
+        val config = resolveActiveFeedConfig()
+        val seenUris = seenRepository.filterSeenUris(images, _uiState.value.sourceFolderUri)
+        return PhoneFeedOrdering.order(
+            images = images,
+            mode = config.feedOrder,
+            seenUris = seenUris,
+        )
     }
 
     private fun resortImages() {
@@ -632,6 +964,45 @@ class PhoneModeViewModel @Inject constructor(
         }
     }
 
+    // ── Seen & Milestone Tracking (`U-15`, `U-19`) ────────────────────────
+
+    /**
+     * Called when a card has been dwelled on for `>= 500 ms` (`SeenStore.SEEN_DWELL_MS`)
+     * or acted upon by the user (`U-15`, `U-19`).
+     */
+    fun onCardDwelled(image: ImageItem) {
+        val state = _uiState.value
+        val sourceUri = state.sourceFolderUri ?: return
+        val wasNewlySeen = seenRepository.markSeen(image, sourceUri)
+        if (state.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT) {
+            relatedImages(image).forEach { sibling ->
+                seenRepository.markSeen(sibling, sourceUri)
+            }
+        }
+        if (wasNewlySeen) {
+            val newSeenCount = seenRepository.countSeen(state.images, sourceUri)
+            _uiState.update { it.copy(seenCountInFolder = newSeenCount) }
+            viewModelScope.launch {
+                settingsRepository.setFolderSeenProgress(
+                    folderUri = sourceUri,
+                    seenCount = newSeenCount,
+                    totalCount = state.images.size,
+                )
+            }
+            val milestone = statsRepository.recordPhotoReviewed(
+                kind = state.sourceKind,
+                celebrationsEnabled = state.celebrationsEnabled,
+            )
+            if (milestone != null) {
+                _uiState.update { it.copy(celebrationBanner = milestone.message) }
+            }
+        }
+    }
+
+    fun dismissCelebrationBanner() {
+        _uiState.update { it.copy(celebrationBanner = null) }
+    }
+
     // ── Navigation ────────────────────────────────────────────────────────
 
     fun navigateToImage(index: Int) {
@@ -659,17 +1030,121 @@ class PhoneModeViewModel @Inject constructor(
     private fun relatedImages(target: ImageItem): List<ImageItem> =
         RelatedFiles.siblings(_uiState.value.allImages, target)
 
-    /** Swipe right: copy or move the current photo (and optionally siblings) to collection. */
+    /**
+     * Returns true if [image] has a RAW+JPEG companion pair in [PhoneModeUiState.allImages] (`U-12`).
+     */
+    fun hasRawCompanion(image: ImageItem): Boolean =
+        RelatedFiles.hasRawCompanion(_uiState.value.allImages, image)
+
+    /**
+     * Swipe right: perform the configured [SwipeRightVerb] (`FAVOURITE`, `COPY`, or `MOVE`).
+     */
     fun addToCollection() {
         val state = _uiState.value
+        if (state.images.isEmpty()) return
+        val currentImage = state.images[state.currentIndex]
+        onCardDwelled(currentImage)
         maybeShowFirstRunHint(FirstRunHint.SWIPE_RIGHT)
+
+        if (state.swipeRightVerb == SwipeRightVerb.FAVOURITE) {
+            val related = if (state.moveRelatedFiles) relatedImages(currentImage) else emptyList()
+            favouritesRepository.setFavourite(
+                uri = currentImage.uri,
+                favourite = true,
+                companionUris = related.map { it.uri },
+                queueForSystemSync = state.sourceKind == SourceKind.PHONE_LIBRARY,
+            )
+            statsRepository.recordKeeper(state.sourceKind, 1 + related.size)
+            advanceToNextImage()
+            showFeedback("★ Added to Favourites")
+            return
+        }
+
         val target = resolveCollectionTargetUri(state)
+        val isCopy = state.collectionAction == CollectionAction.COPY ||
+            state.swipeRightVerb == SwipeRightVerb.COPY ||
+            state.isCloudSource
+        statsRepository.recordKeeper(state.sourceKind, 1)
         copyOrMoveCurrent(
             targetUri = target,
-            isCopy = state.collectionAction == CollectionAction.COPY,
+            isCopy = isCopy,
             subfolderName = PhotoFolders.SELECTION,
             destinationNoun = "collection",
         )
+    }
+
+    /** Toggle in-place favourite status on the current photo (`U-13`, `U-17`). */
+    fun toggleCurrentFavourite() {
+        val state = _uiState.value
+        val currentImage = state.images.getOrNull(state.currentIndex) ?: return
+        val related = if (state.moveRelatedFiles) relatedImages(currentImage) else emptyList()
+        val nowFav = favouritesRepository.toggleFavourite(
+            uri = currentImage.uri,
+            companionUris = related.map { it.uri },
+            queueForSystemSync = state.sourceKind == SourceKind.PHONE_LIBRARY,
+        )
+        if (nowFav) {
+            statsRepository.recordKeeper(state.sourceKind, 1 + related.size)
+            showFeedback("★ Added to Favourites")
+        } else {
+            showFeedback("Removed from Favourites")
+        }
+    }
+
+    /** Explicit Copy to Selection action from the long-press context menu (`U-13`). */
+    fun copyCurrentToSelection() {
+        val state = _uiState.value
+        val target = resolveCollectionTargetUri(state)
+        statsRepository.recordKeeper(state.sourceKind, 1)
+        copyOrMoveCurrent(
+            targetUri = target,
+            isCopy = true,
+            subfolderName = PhotoFolders.SELECTION,
+            destinationNoun = "collection",
+        )
+    }
+
+    /** Explicit Move to Selection action from the long-press context menu (`U-13`). */
+    fun moveCurrentToSelection() {
+        val state = _uiState.value
+        val target = resolveCollectionTargetUri(state)
+        val isCopy = state.isCloudSource
+        if (isCopy && !cloudMoveCoercedNoticeShown) {
+            cloudMoveCoercedNoticeShown = true
+        }
+        statsRepository.recordKeeper(state.sourceKind, 1)
+        copyOrMoveCurrent(
+            targetUri = target,
+            isCopy = isCopy,
+            subfolderName = PhotoFolders.SELECTION,
+            destinationNoun = "collection",
+        )
+    }
+
+    /** Build a system share sheet chooser (`ACTION_SEND`) for the current photo (`U-13`). */
+    fun buildCurrentShareIntent(): Intent? {
+        val state = _uiState.value
+        val currentImage = state.images.getOrNull(state.currentIndex) ?: return null
+        val target = ShareIntentBuilder.resolveShareTarget(
+            item = currentImage,
+            allImages = state.allImages,
+            moveRelatedFiles = state.moveRelatedFiles,
+            fileTypeFilter = state.fileTypeFilter,
+        )
+        return ShareIntentBuilder.buildSingleShareChooser(target)
+    }
+
+    /** Build an Open-With chooser (`ACTION_VIEW`) for the current photo (`U-13`). */
+    fun buildCurrentOpenWithIntent(): Intent? {
+        val state = _uiState.value
+        val currentImage = state.images.getOrNull(state.currentIndex) ?: return null
+        val target = ShareIntentBuilder.resolveShareTarget(
+            item = currentImage,
+            allImages = state.allImages,
+            moveRelatedFiles = state.moveRelatedFiles,
+            fileTypeFilter = state.fileTypeFilter,
+        )
+        return ShareIntentBuilder.buildOpenWithChooser(target)
     }
 
     private fun resolveCollectionTargetUri(state: PhoneModeUiState): String? {
@@ -680,10 +1155,13 @@ class PhoneModeViewModel @Inject constructor(
     /** Swipe left (copy/move mode): copy or move the current photo to the custom folder. */
     fun performLeftSwipeCopyOrMove() {
         val state = _uiState.value
+        if (state.images.isNotEmpty()) {
+            onCardDwelled(state.images[state.currentIndex])
+        }
         maybeShowFirstRunHint(FirstRunHint.SWIPE_LEFT_FOLDER)
         copyOrMoveCurrent(
             targetUri = state.leftSwipeFolderUri ?: state.sourceFolderUri,
-            isCopy = state.leftSwipeAction == SwipeAction.COPY,
+            isCopy = state.leftSwipeAction == SwipeAction.COPY || state.isCloudSource,
             subfolderName = PhotoFolders.LEFT_SWIPE,
             destinationNoun = "folder",
         )
@@ -691,16 +1169,6 @@ class PhoneModeViewModel @Inject constructor(
 
     /**
      * Copy or move the current image plus its related siblings.
-     *
-     * The feed is updated **before** any I/O runs — a move drops the photo out
-     * of the feed, a copy advances to the next one — so the next photo is on
-     * screen the instant the gesture completes. The transfer itself runs on the
-     * application scope, which means it also finishes when the user immediately
-     * leaves the screen.
-     *
-     * Each file's result is tracked individually: partial failures are reported
-     * accurately, and any file that did **not** actually move is put back into
-     * the feed at its original position rather than silently disappearing.
      */
     private fun copyOrMoveCurrent(
         targetUri: String?,
@@ -731,28 +1199,51 @@ class PhoneModeViewModel @Inject constructor(
 
                 val succeededUris = mutableSetOf<String>()
                 var failed = 0
+                var partial = 0
+                var renamedTo: String? = null
                 targets.forEach { img ->
-                    val ok = if (isCopy) {
-                        imageRepository.copyImage(
+                    val result = if (isCopy) {
+                        imageRepository.copyImageDetailed(
                             sourceUri = Uri.parse(img.uri),
                             destFolderUri = folderUri,
                             sorting = sortingEnabled,
                             subfolderName = subfolderName,
                         )
                     } else {
-                        imageRepository.moveImage(
+                        imageRepository.moveImageDetailed(
                             sourceUri = Uri.parse(img.uri),
                             destFolderUri = folderUri,
                             sorting = sortingEnabled,
                             subfolderName = subfolderName,
                         )
                     }
-                    if (ok) succeededUris.add(img.uri) else failed++
+                    when {
+                        result.success -> {
+                            succeededUris.add(img.uri)
+                            if (img === currentImage) {
+                                // The primary file got a collision suffix: say which name it became.
+                                val resultName = result.destinationUri?.let(CopyMoveFeedback::displayNameOf)
+                                if (resultName != null && resultName != img.fileName) renamedTo = resultName
+                            }
+                            if (state.sourceKind == SourceKind.REMOVABLE ||
+                                state.sourceKind == SourceKind.CAMERA_MTP
+                            ) {
+                                cardTransferJournal.recordCopy(
+                                    sourceUri = img.uri,
+                                    destUri = result.destinationUri ?: targetUri,
+                                    byteSize = img.fileSize,
+                                    sourceFolderUri = state.sourceFolderUri ?: "",
+                                )
+                            }
+                        }
+                        result.partial -> partial++
+                        else -> failed++
+                    }
                 }
 
-                if (!isCopy && failed > 0) {
-                    // The optimistic removal was wrong for these files.
-                    restoreToFeed(slots.filter { it.image.uri !in succeededUris })
+                if (!isCopy && (failed > 0 || partial > 0)) {
+                    // The optimistic removal was wrong for files that are still in the source.
+                    restoreToFeed(OptimisticFeed.slotsLeftBehind(slots, goneUris = succeededUris))
                 }
 
                 val message = CopyMoveFeedback.message(
@@ -761,15 +1252,21 @@ class PhoneModeViewModel @Inject constructor(
                     succeeded = succeededUris.size,
                     failed = failed,
                     relatedCount = related.size,
+                    partial = partial,
+                    renamedTo = renamedTo,
                 )
+                val copiedOnCard = cardTransferJournal.copiedCountForFolder(state.sourceFolderUri ?: "")
                 _uiState.update {
                     it.copy(
+                        cardCopiedCount = copiedOnCard,
                         lastActionFeedback = ActionFeedback(
                             message = message,
-                            isError = CopyMoveFeedback.isError(failed),
-                        )
+                            isError = CopyMoveFeedback.isError(failed, partial),
+                        ),
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (!isCopy) restoreToFeed(slots)
                 _uiState.update {
@@ -807,86 +1304,326 @@ class PhoneModeViewModel @Inject constructor(
         }
     }
 
-    /** Swipe left: request delete (does a temporary/pending delete). */
+    /**
+     * Swipe left: request delete (pushes onto the bounded LIFO undo stack, `U-18`).
+     */
     fun requestDelete() {
-        val state = _uiState.value
-        if (state.images.isEmpty()) return
+        val initialState = _uiState.value
+        if (initialState.images.isEmpty()) return
 
+        onCardDwelled(initialState.images[initialState.currentIndex])
         maybeShowFirstRunHint(leftSwipeHint())
 
-        // If there's already a pending deletion, finalize it first.
-        finalizePendingDelete()
-
+        val state = _uiState.value
+        if (state.images.isEmpty()) return
         val imageToDelete = state.images[state.currentIndex]
         val related = if (state.moveRelatedFiles) relatedImages(imageToDelete) else emptyList()
 
-        val (lists, pending) = PendingDeleteLogic.remove(
+        val pushResult = PendingDeleteLogic.pushRemove(
             images = state.images,
             allImages = state.allImages,
             currentIndex = state.currentIndex,
             related = related,
+            currentStack = state.undoStack,
             sortByOrientation = state.sortByOrientation,
         ) ?: return
 
+        // If the bounded stack overflowed (51st item), finalize the evicted oldest entry on disk.
+        pushResult.evictedOldest?.let { evicted ->
+            finalizePendingEntriesOnDisk(listOf(evicted), state.sourceFolderUri, state.sourceKind)
+        }
+
+        val allQueuedUris = PendingDeleteLogic.allTargetUris(pushResult.updatedStack)
+        val allQueuedBytes = pushResult.updatedStack.sumOf { p ->
+            p.image.fileSize + p.related.sumOf { it.fileSize }
+        }
+        statsRepository.updateQueuedDeletes(allQueuedUris.size, allQueuedBytes)
+
         _uiState.update {
             it.copy(
-                images = lists.images,
-                allImages = lists.allImages,
-                currentIndex = lists.currentIndex,
-                portraitSectionStart = lists.portraitSectionStart,
-                pendingDelete = pending,
+                images = pushResult.state.images,
+                allImages = pushResult.state.allImages,
+                currentIndex = pushResult.state.currentIndex,
+                portraitSectionStart = pushResult.state.portraitSectionStart,
+                undoStack = pushResult.updatedStack,
+                pendingDelete = pushResult.updatedStack.lastOrNull(),
             )
         }
         persistCurrentFolderPosition()
+        viewModelScope.launch {
+            settingsRepository.setPersistedPendingDeleteUris(allQueuedUris.toSet())
+        }
         loadExifForCurrent()
     }
 
     /**
-     * Delete the pending image (and its siblings) from disk. Runs on the
-     * application scope so it also completes when the ViewModel is cleared.
+     * Delete all pending images in the undo stack (and their siblings) from disk.
+     * Runs on the application scope so it also completes when the ViewModel is cleared.
      */
     fun finalizePendingDelete() {
-        val pending = _uiState.value.pendingDelete ?: return
-        _uiState.update { it.copy(pendingDelete = null) }
+        val state = _uiState.value
+        val entries = if (state.undoStack.isNotEmpty()) {
+            state.undoStack
+        } else {
+            listOfNotNull(state.pendingDelete)
+        }
+        if (entries.isEmpty()) return
 
+        val folderAtDelete = state.sourceFolderUri
+        val kindAtDelete = state.sourceKind
+        _uiState.update { it.copy(pendingDelete = null, undoStack = emptyList()) }
+        statsRepository.updateQueuedDeletes(0, 0L)
+
+        finalizePendingEntriesOnDisk(entries, folderAtDelete, kindAtDelete)
+    }
+
+    private fun finalizePendingEntriesOnDisk(
+        entries: List<PendingDeleteLogic.Pending>,
+        folderAtDelete: String?,
+        kindAtDelete: SourceKind,
+    ) {
         appScope.launch {
-            (listOf(pending.image) + pending.related).forEach { img ->
-                try {
-                    val deleted = imageRepository.deleteImage(Uri.parse(img.uri))
-                    if (!deleted) {
-                        Log.e(TAG, "Failed to delete file on disk: ${img.uri}")
+            // Only these entries leave the journal: others may have been queued meanwhile.
+            settingsRepository.removePersistedPendingDeleteUris(
+                entries.flatMap { p -> (listOf(p.image) + p.related).map { it.uri } },
+            )
+            // Process from oldest to newest
+            val orderedEntries = entries
+            val allSucceededUris = mutableSetOf<String>()
+            val allFailedItems = mutableListOf<Pair<ImageItem, String?>>()
+            var totalBytesFreed = 0L
+
+            for (pending in orderedEntries) {
+                val targets = listOf(pending.image) + pending.related
+                val succeededUris = mutableSetOf<String>()
+                val failedForEntry = mutableListOf<Pair<ImageItem, String?>>()
+
+                for (img in targets) {
+                    try {
+                        val deleted = imageRepository.deleteImage(Uri.parse(img.uri))
+                        if (deleted) {
+                            succeededUris.add(img.uri)
+                            allSucceededUris.add(img.uri)
+                            totalBytesFreed += img.fileSize
+                        } else {
+                            Log.e(TAG, "Failed to delete file on disk: ${img.uri}")
+                            failedForEntry.add(img to "could not be deleted")
+                            allFailedItems.add(img to "could not be deleted")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error deleting file: ${img.uri}", e)
+                        val reason = e.message ?: "delete failed"
+                        failedForEntry.add(img to reason)
+                        allFailedItems.add(img to reason)
                     }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error deleting file: ${img.uri}", e)
+                }
+
+                if (failedForEntry.isNotEmpty() && _uiState.value.sourceFolderUri == folderAtDelete) {
+                    val failedSlots = OptimisticFeed.slotsLeftBehind(pending.slots, goneUris = succeededUris)
+                    restoreToFeed(failedSlots)
+                    loadExifForCurrent()
                 }
             }
+
+            if (allSucceededUris.isNotEmpty()) {
+                val milestone = statsRepository.recordCommittedDelete(
+                    kind = kindAtDelete,
+                    bytesFreed = totalBytesFreed,
+                    fileCount = allSucceededUris.size,
+                    celebrationsEnabled = _uiState.value.celebrationsEnabled,
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        cardDeletedCount = state.cardDeletedCount + allSucceededUris.size,
+                        celebrationBanner = milestone?.message ?: state.celebrationBanner,
+                    )
+                }
+            }
+
+            if (allFailedItems.isNotEmpty()) {
+                val errorMsg = if (allSucceededUris.isEmpty()) {
+                    val (firstImg, reason) = allFailedItems.first()
+                    "Could not delete ${firstImg.fileName}: ${reason ?: "delete failed"}"
+                } else {
+                    val failedNames = allFailedItems.joinToString { it.first.fileName }
+                    val reason = allFailedItems.first().second ?: "delete failed"
+                    "Deleted ${allSucceededUris.size} of ${allSucceededUris.size + allFailedItems.size} — could not delete $failedNames ($reason)"
+                }
+                _uiState.update {
+                    it.copy(
+                        lastActionFeedback = ActionFeedback(
+                            message = errorMsg,
+                            isError = true,
+                        )
+                    )
+                }
+            }
+
+            // The deletions are committed: a folder that was left meanwhile no longer needs its grant.
+            if (folderAtDelete != null) settingsRepository.releaseFolderGrantIfUnreferenced(folderAtDelete)
         }
     }
 
+    /**
+     * Pop the most recent pending deletion from the LIFO undo stack and restore it (`U-18`).
+     */
     fun revertDelete() {
         val state = _uiState.value
-        val pending = state.pendingDelete ?: return
+        val stack = if (state.undoStack.isNotEmpty()) {
+            state.undoStack
+        } else {
+            listOfNotNull(state.pendingDelete)
+        }
+        if (stack.isEmpty()) return
 
         maybeShowFirstRunHint(FirstRunHint.REVERT)
 
-        val lists = PendingDeleteLogic.restore(
+        val popResult = PendingDeleteLogic.popRestore(
             images = state.images,
             allImages = state.allImages,
-            pending = pending,
+            currentStack = stack,
             sortByOrientation = state.sortByOrientation,
-        )
+        ) ?: return
+
+        val remainingUris = PendingDeleteLogic.allTargetUris(popResult.remainingStack)
+        val remainingBytes = popResult.remainingStack.sumOf { p ->
+            p.image.fileSize + p.related.sumOf { it.fileSize }
+        }
+        statsRepository.updateQueuedDeletes(remainingUris.size, remainingBytes)
 
         _uiState.update {
             it.copy(
-                images = lists.images,
-                allImages = lists.allImages,
-                currentIndex = lists.currentIndex,
-                portraitSectionStart = lists.portraitSectionStart,
-                pendingDelete = null,
+                images = popResult.state.images,
+                allImages = popResult.state.allImages,
+                currentIndex = popResult.state.currentIndex,
+                portraitSectionStart = popResult.state.portraitSectionStart,
+                undoStack = popResult.remainingStack,
+                pendingDelete = popResult.remainingStack.lastOrNull(),
             )
         }
         persistCurrentFolderPosition()
+        viewModelScope.launch {
+            settingsRepository.setPersistedPendingDeleteUris(remainingUris.toSet())
+        }
         loadExifForCurrent()
+    }
+
+    // ── "Done with this card" post-offload sheet (`U-14c`) ───────────────
+
+    fun openCardDoneSheet() {
+        val state = _uiState.value
+        val copied = cardTransferJournal.copiedCountForFolder(state.sourceFolderUri ?: "")
+        _uiState.update {
+            it.copy(
+                showCardDoneSheet = true,
+                cardCopiedCount = copied,
+                cardClearStep = 0,
+                cardClearComplete = false,
+            )
+        }
+    }
+
+    fun dismissCardDoneSheet() {
+        _uiState.update {
+            it.copy(
+                showCardDoneSheet = false,
+                cardClearStep = 0,
+            )
+        }
+    }
+
+    /** Option 1 (default): Keep all files on card. */
+    fun keepAllFilesOnCard() {
+        _uiState.update {
+            it.copy(
+                showCardDoneSheet = false,
+                cardClearStep = 0,
+            )
+        }
+        showFeedback("All files kept on card — safe to unplug card")
+    }
+
+    /** Option 2: Delete only the photos swiped left during this session. */
+    fun deleteQueuedRejectsOnCard() {
+        finalizePendingDelete()
+        _uiState.update {
+            it.copy(
+                showCardDoneSheet = false,
+                cardClearStep = 0,
+            )
+        }
+        showFeedback("Deleted rejected photos from card")
+    }
+
+    /** Step 1 -> Step 2 for Option 3 ("Clear entire card"). */
+    fun advanceClearCardConfirmation() {
+        _uiState.update { state ->
+            state.copy(cardClearStep = (state.cardClearStep + 1).coerceAtMost(2))
+        }
+    }
+
+    fun cancelClearCardConfirmation() {
+        _uiState.update { it.copy(cardClearStep = 0) }
+    }
+
+    /** Final confirmation for Option 3: Clear entire card (`U-14c`). */
+    fun confirmClearEntireCard() {
+        val state = _uiState.value
+        val toDelete = state.allImages
+        if (toDelete.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    showCardDoneSheet = false,
+                    cardClearStep = 0,
+                    cardClearComplete = true,
+                )
+            }
+            showFeedback("Safe to unplug card")
+            return
+        }
+        _uiState.update { it.copy(cardClearStep = 3) }
+        appScope.launch {
+            var deletedCount = 0
+            var freedBytes = 0L
+            for (img in toDelete) {
+                val ok = try {
+                    imageRepository.deleteImage(Uri.parse(img.uri))
+                } catch (_: Exception) {
+                    false
+                }
+                if (ok) {
+                    deletedCount++
+                    freedBytes += img.fileSize
+                }
+            }
+            if (deletedCount > 0) {
+                statsRepository.recordCommittedDelete(
+                    kind = state.sourceKind,
+                    bytesFreed = freedBytes,
+                    fileCount = deletedCount,
+                    celebrationsEnabled = state.celebrationsEnabled,
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    images = emptyList(),
+                    allImages = emptyList(),
+                    currentIndex = 0,
+                    showCardDoneSheet = false,
+                    cardClearStep = 0,
+                    cardClearComplete = true,
+                    cardDeletedCount = it.cardDeletedCount + deletedCount,
+                    emptyFolderMessage = "Safe to unplug card — $deletedCount photo(s) cleared",
+                )
+            }
+            showFeedback("Cleared $deletedCount photo(s) — safe to unplug card")
+        }
+    }
+
+    fun clearPendingIntentSenderRequest() {
+        _uiState.update { it.copy(pendingIntentSenderRequest = null) }
     }
 
     fun updateDirectDeleteConfirm(enabled: Boolean) {
@@ -943,15 +1680,6 @@ class PhoneModeViewModel @Inject constructor(
 
     // ── One-time action explanations ──────────────────────────────────────
 
-    /**
-     * Show the explanation for [hint] the first time — and only the first
-     * time — the user triggers that action. The wording is resolved against
-     * the current settings so it describes what actually happened (copy vs.
-     * move, and to which folder).
-     *
-     * The seen-key is persisted immediately and mirrored into the UI state so
-     * a rapid second trigger cannot slip through before DataStore emits.
-     */
     fun maybeShowFirstRunHint(hint: FirstRunHint) {
         val state = _uiState.value
         if (hint.key in state.seenFirstRunHints) return
@@ -966,6 +1694,7 @@ class PhoneModeViewModel @Inject constructor(
                     title = FirstRunHintText.title(hint),
                     message = FirstRunHintText.message(
                         hint = hint,
+                        swipeRightVerb = state.swipeRightVerb,
                         collectionAction = state.collectionAction,
                         leftSwipeAction = state.leftSwipeAction,
                         collectionFolderName = state.collectionFolderName,
@@ -990,12 +1719,13 @@ class PhoneModeViewModel @Inject constructor(
             FirstRunHint.SWIPE_LEFT_FOLDER
         }
 
-    // ── RAW + JPEG pair suggestions ──────────────────────────────────────
+    // ── RAW + JPEG pair suggestions (`U-12`) ─────────────────────────────
 
     fun maybeShowRawJpegSuggestion() {
         val state = _uiState.value
         if (state.showRawJpegSuggestion) return
         if (FirstRunHint.RAW_JPEG_PAIRS.key in state.seenFirstRunHints) return
+        if (state.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT) return
         if (state.moveRelatedFiles && state.fileTypeFilter != FileTypeFilter.ALL) return
         if (RelatedFiles.hasRawJpegPairs(state.allImages)) {
             _uiState.update { it.copy(showRawJpegSuggestion = true) }
@@ -1015,8 +1745,12 @@ class PhoneModeViewModel @Inject constructor(
             settingsRepository.markFirstRunHintSeen(FirstRunHint.RAW_JPEG_PAIRS)
             settingsRepository.markFirstRunHintSeen(FirstRunHint.FILTER_MISMATCH)
             settingsRepository.setPhoneFileTypeFilter(filter)
+            if (filter == FileTypeFilter.ONE_PER_SHOT) {
+                settingsRepository.setPhoneMoveRelatedFiles(true)
+            }
         }
         val label = when (filter) {
+            FileTypeFilter.ONE_PER_SHOT -> "1 per shot (JPEG shown, RAW+JPEG linked)"
             FileTypeFilter.RAW -> "RAW files"
             FileTypeFilter.JPG -> "JPEG files"
             FileTypeFilter.ALL -> "all files"
@@ -1041,13 +1775,14 @@ class PhoneModeViewModel @Inject constructor(
         if (state.showRawJpegSuggestion) return
         if (state.firstRunHint != null) return
         if (FirstRunHint.FILTER_MISMATCH.key in state.seenFirstRunHints) return
-        if (state.fileTypeFilter == FileTypeFilter.ALL) return
+        if (state.fileTypeFilter == FileTypeFilter.ALL || state.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT) return
         if (state.allImages.isEmpty()) return
 
         if (RelatedFiles.hasFilterMismatch(state.allImages, state.fileTypeFilter)) {
             val title = FirstRunHintText.title(FirstRunHint.FILTER_MISMATCH)
             val message = FirstRunHintText.message(
                 hint = FirstRunHint.FILTER_MISMATCH,
+                swipeRightVerb = state.swipeRightVerb,
                 collectionAction = state.collectionAction,
                 leftSwipeAction = state.leftSwipeAction,
                 collectionFolderName = state.collectionFolderName,
@@ -1074,9 +1809,6 @@ class PhoneModeViewModel @Inject constructor(
 
     /**
      * Rescan the current source folder from disk.
-     *
-     * Discards memory caches of published URIs, dimensions, and EXIF, but preserves
-     * the currently viewed photo so the user does not lose their place.
      */
     fun reloadSourceFolder() {
         val folderUriStr = _uiState.value.sourceFolderUri ?: return
@@ -1224,6 +1956,7 @@ class PhoneModeViewModel @Inject constructor(
                 portraitSectionStart = -1,
                 isDiscovering = false,
                 reloadPrompt = null,
+                showCardDoneSheet = false,
             )
         }
     }
@@ -1287,18 +2020,6 @@ class PhoneModeViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Load missing dimensions for the current feed, nearest-to-current first.
-     * Results are applied in batches of [DIMENSION_BATCH_SIZE]: one state update
-     * (and one recomposition) per batch instead of per image, which matters in
-     * folders with thousands of photos.
-     *
-     * Discovery calls this once per streamed batch, so it deliberately does
-     * **not** restart a run that is still in flight — cancelling and re-sorting
-     * on every batch would throw away in-progress work and re-read dimensions
-     * that were already resolved. [dimensionsResolved] makes each URI read once.
-     * Pass [force] to restart (used when enumeration has finished).
-     */
     private fun loadDimensionsAsynchronously(force: Boolean = false) {
         if (!force && dimensionsJob?.isActive == true) return
         dimensionsJob?.cancel()
@@ -1333,11 +2054,6 @@ class PhoneModeViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Publish freshly loaded dimensions for a batch of images and — when
-     * orientation sorting is active — regroup the feed, since the images'
-     * orientation groups may only now be known.
-     */
     private fun applyDimensions(dimensions: Map<String, Pair<Int, Int>>) {
         _uiState.update { state ->
             fun ImageItem.withDims(): ImageItem {
@@ -1350,7 +2066,6 @@ class PhoneModeViewModel @Inject constructor(
 
             if (!state.randomizeOrder && state.sortByOrientation) {
                 val currentActiveUri = state.images.getOrNull(state.currentIndex)?.uri
-                // Stable regroup: landscape first, then portrait, order within groups kept.
                 val landscape = updatedImages.filter { it.isLandscape }
                 val portrait = updatedImages.filter { !it.isLandscape }
                 val regrouped = landscape + portrait

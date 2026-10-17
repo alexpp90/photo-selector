@@ -10,14 +10,16 @@ Adheres to:
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timezone
 import errno
 import logging
 import os
 import shutil
+import stat
 import threading
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote
 
 from photo_selector_linux.core.gvfs_names import (
@@ -35,6 +37,7 @@ from photo_selector_linux.core.models import (
 logger = logging.getLogger(__name__)
 
 _RENAME_LOCK = threading.Lock()
+SELECTION_MARKER_FILENAME: str = ".photoselector-selection"
 
 _HAVE_GIO = False
 try:
@@ -75,7 +78,7 @@ def _apply_bundle_suffix(name: str, base_stem: str, suffix_num: int) -> str:
     stem = p.stem
     ext = p.suffix
     stem_lower = stem.lower()
-    for marker in ("-edit", "_edit", "-enhanced-nr"):
+    for marker in ("-edit", "_edit", "-enhanced-nr", "_enhanced-nr"):
         idx = stem_lower.find(marker)
         if idx > 0:
             return f"{stem[:idx]}-{suffix_num}{stem[idx:]}{ext}"
@@ -220,7 +223,10 @@ def _move_no_overwrite(src: Path, dst: Path) -> None:
 
 class FileCullingError(Exception):
     """Base exception for culling file operation failures."""
-    pass
+
+    def __init__(self, message: str, partial_record: Optional[CullingRecord] = None):
+        super().__init__(message)
+        self.partial_record = partial_record
 
 
 class InsufficientDiskSpaceError(FileCullingError):
@@ -236,10 +242,48 @@ class FileCullingManager:
         default_selection_folder: str = "Selection",
         trash_dir: Optional[Path] = None,
         name_resolver: Optional[DisplayNameResolver] = None,
+        mount_root_for: Optional[Callable[[Path], Optional[Path]]] = None,
+        dev_of: Optional[Callable[[Path], int]] = None,
+        uid: Optional[int] = None,
     ):
         self.default_selection_folder = default_selection_folder
         self._trash_dir = trash_dir
         self.name_resolver: DisplayNameResolver = name_resolver or default_resolver()
+        self._mount_root_for_fn = mount_root_for
+        self._dev_of_fn = dev_of
+        self._uid = uid
+
+    def _get_uid(self) -> int:
+        if self._uid is not None:
+            return self._uid
+        return os.getuid() if hasattr(os, "getuid") else 1000
+
+    def _dev_of(self, path: Path) -> int:
+        if self._dev_of_fn is not None:
+            return self._dev_of_fn(path)
+        curr = path
+        while not curr.exists() and not curr.is_symlink() and curr.parent != curr:
+            curr = curr.parent
+        return curr.stat().st_dev
+
+    def _mount_root_for(self, path: Path) -> Optional[Path]:
+        if self._mount_root_for_fn is not None:
+            res = self._mount_root_for_fn(path)
+            return res.resolve() if res is not None else None
+        curr = path.resolve()
+        while not curr.exists() and curr.parent != curr:
+            curr = curr.parent
+        if curr.is_file() or curr.is_symlink():
+            curr = curr.parent
+        dev = self._dev_of(curr)
+        while curr.parent != curr:
+            try:
+                if self._dev_of(curr.parent) != dev:
+                    return curr
+            except OSError:
+                return curr
+            curr = curr.parent
+        return curr
 
     def _resolve_bundle_destinations(
         self,
@@ -258,35 +302,128 @@ class FileCullingManager:
             return Path(xdg_data) / "Trash"
         return Path.home() / ".local" / "share" / "Trash"
 
-    def _trash_file_freedesktop(self, src: Path, name: Optional[str] = None) -> Path:
+    def _select_trash_base_for(self, src: Path) -> Tuple[Path, Optional[Path]]:
+        """Return ``(trash_base, mount_root)`` for ``src``.
+
+        When ``src`` resides on a mounted volume (SD card, external drive) with a different
+        device ID from the user's home trash, uses the FreeDesktop top-directory trash on that
+        mount (``<mount>/.Trash-$UID`` or ``<mount>/.Trash/$UID``) with relative ``Path=`` entries.
+        """
+        home_trash = self._get_trash_dir()
+        if self._trash_dir is not None or is_gvfs_fuse_path(src):
+            return home_trash, None
+
+        try:
+            src_dev = self._dev_of(src)
+            home_dev = self._dev_of(home_trash)
+        except OSError:
+            return home_trash, None
+
+        if src_dev != home_dev:
+            mount_root = self._mount_root_for(src)
+            if mount_root is not None:
+                try:
+                    src.resolve().relative_to(mount_root)
+                except ValueError:
+                    pass
+                else:
+                    uid = self._get_uid()
+                    # FreeDesktop Trash spec 1.0 §Trash directories: $topdir/.Trash is used only
+                    # when it is a real directory (not a symlink) with the sticky bit; otherwise
+                    # fall back to the per-user $topdir/.Trash-$uid.
+                    shared_trash = mount_root / ".Trash"
+                    if self._is_usable_shared_trash(shared_trash):
+                        return shared_trash / str(uid), mount_root
+                    return mount_root / f".Trash-{uid}", mount_root
+
+        return home_trash, None
+
+    @staticmethod
+    def _is_usable_shared_trash(path: Path) -> bool:
+        """True for a ``$topdir/.Trash`` that is a real directory with the sticky bit set."""
+        try:
+            mode = os.lstat(path).st_mode
+        except OSError:
+            return False
+        return stat.S_ISDIR(mode) and bool(mode & stat.S_ISVTX)
+
+    def _candidate_trash_bases(self, original_src: Path) -> List[Tuple[Path, Optional[Path]]]:
+        """Return ordered ``(trash_base, mount_root)`` candidates to inspect for ``original_src``."""
+        candidates: List[Tuple[Path, Optional[Path]]] = []
+        seen: set[Path] = set()
+
+        def _add(base: Path, mroot: Optional[Path]) -> None:
+            try:
+                key = base.resolve()
+            except OSError:
+                key = base
+            if key not in seen:
+                seen.add(key)
+                candidates.append((base, mroot))
+
+        if not is_gvfs_fuse_path(original_src):
+            mount_root = self._mount_root_for(original_src)
+            if mount_root is not None:
+                uid = self._get_uid()
+                _add(mount_root / f".Trash-{uid}", mount_root)
+                _add(mount_root / ".Trash" / str(uid), mount_root)
+
+        _add(self._get_trash_dir(), None)
+        return candidates
+
+    def _trash_file_freedesktop(self, src: Path, name: Optional[str] = None) -> Tuple[Path, Path]:
         """Relocate a file into the FreeDesktop.org Trash specification layout (files/ + info/).
 
         ``name`` is the user-facing filename when it differs from the on-disk one (GVFS cloud
-        mounts); the trash entry and its recorded original path use it.
+        mounts); the trash entry and its recorded original path use it. Returns ``(files_path, info_path)``.
         """
-        trash_base = self._get_trash_dir()
+        trash_base, mount_root = self._select_trash_base_for(src)
         files_dir = trash_base / "files"
         info_dir = trash_base / "info"
-        files_dir.mkdir(parents=True, exist_ok=True)
-        info_dir.mkdir(parents=True, exist_ok=True)
+        # A top-directory trash holds other users' and programs' entries: owner-only (spec).
+        dir_mode = 0o700 if mount_root is not None else 0o777
+        trash_base.mkdir(mode=dir_mode, parents=True, exist_ok=True)
+        files_dir.mkdir(mode=dir_mode, parents=True, exist_ok=True)
+        info_dir.mkdir(mode=dir_mode, parents=True, exist_ok=True)
 
         src_resolved = src.resolve()
         name = name or src.name
+        deletion_date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+        logical_src = src_resolved.parent / name
+        if mount_root is not None:
+            rel_path = logical_src.relative_to(mount_root)
+            encoded_path = quote(rel_path.as_posix(), safe="/")
+        else:
+            encoded_path = quote(str(logical_src), safe="/")
+        info_content = f"[Trash Info]\nPath={encoded_path}\nDeletionDate={deletion_date}\n"
+
+        # The .trashinfo reserves the trash name: create it with O_EXCL (spec) so two processes
+        # trashing the same name never share an entry; on EEXIST try the next name.
         candidate_name = name
         counter = 1
-        while (files_dir / candidate_name).exists() or (info_dir / f"{candidate_name}.trashinfo").exists():
-            counter += 1
-            candidate_name = f"{Path(name).stem}.{counter}{Path(name).suffix}"
-
-        dst_file = files_dir / candidate_name
-        info_file = info_dir / f"{candidate_name}.trashinfo"
-        deletion_date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-        encoded_path = quote(str(src_resolved.parent / name), safe="/")
-        info_content = f"[Trash Info]\nPath={encoded_path}\nDeletionDate={deletion_date}\n"
-        info_file.write_text(info_content, encoding="utf-8")
+        while True:
+            if (files_dir / candidate_name).exists() or (info_dir / f"{candidate_name}.trashinfo").exists():
+                counter += 1
+                candidate_name = f"{Path(name).stem}.{counter}{Path(name).suffix}"
+                continue
+            try:
+                fd = os.open(
+                    info_dir / f"{candidate_name}.trashinfo",
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                    0o600,
+                )
+            except FileExistsError:
+                counter += 1
+                candidate_name = f"{Path(name).stem}.{counter}{Path(name).suffix}"
+                continue
+            break
+        dst_file = (files_dir / candidate_name).resolve()
+        info_file = (info_dir / f"{candidate_name}.trashinfo").resolve()
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(info_content)
 
         try:
-            if src_resolved.parent.stat().st_dev == files_dir.stat().st_dev:
+            if self._dev_of(src_resolved.parent) == self._dev_of(files_dir):
                 _move_no_overwrite(src_resolved, dst_file)
             else:
                 _copy_file(src_resolved, dst_file, fsync=True)
@@ -299,72 +436,88 @@ class FileCullingManager:
                     pass
             raise
 
-        return dst_file
+        return dst_file, info_file
 
-    def _find_trashed_file(self, original_src: Path) -> Optional[Path]:
-        """Locate a trashed file in FreeDesktop.org Trash matching original_src."""
-        trash_base = self._get_trash_dir()
-        files_dir = trash_base / "files"
-        info_dir = trash_base / "info"
-        if not files_dir.is_dir():
-            return None
+    def _find_trashed_entry(self, original_src: Path) -> Optional[Tuple[Path, Path]]:
+        """Locate ``(files_path, info_path)`` in mount or home Trash matching ``original_src``.
 
-        target_resolved = str(original_src.resolve())
-        if info_dir.is_dir():
-            matches: List[Tuple[float, Path]] = []
+        Matches only via ``.trashinfo`` ``Path=`` metadata (resolving relative paths against the
+        mount root for top-directory trash); never falls back to a bare filename match.
+        """
+        target_resolved = original_src.resolve()
+        matches: List[Tuple[int, Path, Path]] = []
+
+        for trash_base, mount_root in self._candidate_trash_bases(original_src):
+            files_dir = trash_base / "files"
+            info_dir = trash_base / "info"
+            if not files_dir.is_dir() or not info_dir.is_dir():
+                continue
             for info_file in info_dir.glob("*.trashinfo"):
                 try:
                     raw = info_file.read_text(encoding="utf-8", errors="replace")
                     for line in raw.splitlines():
-                        if line.startswith("Path="):
-                            recorded_path = unquote(line.split("=", 1)[1].strip())
-                            if (
-                                recorded_path == target_resolved
-                                or Path(recorded_path).resolve() == Path(target_resolved)
-                            ):
-                                trashed_name = info_file.name[:-len(".trashinfo")]
-                                payload = files_dir / trashed_name
-                                if payload.exists():
-                                    matches.append((info_file.stat().st_mtime, payload))
+                        if not line.startswith("Path="):
+                            continue
+                        recorded_raw = unquote(line.split("=", 1)[1].strip())
+                        recorded_path = Path(recorded_raw)
+                        if recorded_path.is_absolute():
+                            recorded_resolved = recorded_path.resolve()
+                        elif mount_root is not None:
+                            recorded_resolved = (mount_root / recorded_path).resolve()
+                        else:
+                            recorded_resolved = (trash_base.parent / recorded_path).resolve()
+
+                        if recorded_resolved == target_resolved:
+                            trashed_name = info_file.name[:-len(".trashinfo")]
+                            payload = files_dir / trashed_name
+                            if payload.exists() or payload.is_symlink():
+                                matches.append(
+                                    (info_file.stat().st_mtime_ns, payload.resolve(), info_file.resolve())
+                                )
                 except Exception:
                     continue
-            if matches:
-                matches.sort(key=lambda item: item[0], reverse=True)
-                return matches[0][1]
 
-        direct = files_dir / original_src.name
-        if direct.exists():
-            return direct
+        if matches:
+            matches.sort(key=lambda item: item[0], reverse=True)
+            return matches[0][1], matches[0][2]
         return None
+
+    def _find_trashed_file(self, original_src: Path) -> Optional[Path]:
+        """Locate a trashed file path matching ``original_src`` via ``.trashinfo`` metadata."""
+        entry = self._find_trashed_entry(original_src)
+        return entry[0] if entry is not None else None
 
     def _restore_from_trash(
         self,
         src: Path,
-        dst: Path,
+        dst: Optional[Path],
         restore_target: Optional[Path] = None,
+        info_path: Optional[Path] = None,
     ) -> None:
-        """Restore a single file from FreeDesktop.org Trash back to ``restore_target`` (or ``src``)."""
-        trash_file: Optional[Path] = None
-        if not str(dst).startswith("trash://") and dst.exists():
-            trash_file = dst
-        else:
-            trash_file = self._find_trashed_file(src)
+        """Restore a single recorded file from FreeDesktop.org Trash back to ``restore_target`` (or ``src``).
+
+        Never searches or guesses by filename: if the recorded ``dst`` is missing, raises
+        ``FileCullingError`` naming ``src.name``.
+        """
+        if dst is None or str(dst).startswith("trash://") or (not dst.exists() and not dst.is_symlink()):
+            raise FileCullingError(f"Trashed file for {src.name} is no longer in Trash (expected {dst})")
 
         target = restore_target if restore_target is not None else src
-        if trash_file is not None and trash_file.exists():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.parent.stat().st_dev == trash_file.stat().st_dev:
-                _move_no_overwrite(trash_file, target)
-            else:
-                _copy_file(trash_file, target, fsync=True)
-                trash_file.unlink()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if self._dev_of(target.parent) == self._dev_of(dst):
+            _move_no_overwrite(dst, target)
+        else:
+            _copy_file(dst, target, fsync=True)
+            if target.stat().st_size != dst.stat().st_size:
+                raise IOError(f"Byte mismatch restoring {dst.name}")
+            dst.unlink()
 
-            info_file = trash_file.parent.parent / "info" / f"{trash_file.name}.trashinfo"
-            if info_file.exists():
-                try:
-                    info_file.unlink()
-                except Exception:
-                    pass
+        info_file = info_path or (dst.parent.parent / "info" / f"{dst.name}.trashinfo")
+        if info_file.exists():
+            try:
+                info_file.unlink()
+            except Exception:
+                pass
 
     def _relink_restored(self, candidate: CandidatePhoto) -> None:
         """Point the candidate at its restored files.
@@ -390,6 +543,8 @@ class FileCullingManager:
             if new.name != name:
                 candidate.display_names[new] = name
 
+    SELECTION_MARKER_FILENAME: str = ".photoselector-selection"
+
     def _get_selection_dir(self, root_dir: Path, custom_folder: Optional[str] = None) -> Path:
         folder_name = custom_folder or self.default_selection_folder
         folder_name = str(folder_name).strip().rstrip("/\\").strip() or "Selection"
@@ -400,6 +555,12 @@ class FileCullingManager:
                 return (root_dir / on_disk).resolve()
         sel_dir = (root_dir / folder_name).resolve()
         sel_dir.mkdir(parents=True, exist_ok=True)
+        marker = sel_dir / self.SELECTION_MARKER_FILENAME
+        if not marker.exists():
+            try:
+                marker.write_bytes(b"")
+            except OSError:
+                pass
         return sel_dir
 
     def _verify_destination_capacity(self, sel_dir: Path, files: List[Path]) -> None:
@@ -423,18 +584,21 @@ class FileCullingManager:
         candidate: CandidatePhoto,
         root_dir: Path,
         selection_folder: Optional[str] = None,
+        selection_folder_name: Optional[str] = None,
     ) -> CullingRecord:
         """Atomically move candidate photo and all bound companions to Selection/ (R-LINUX-CULL-03)."""
-        sel_dir = self._get_selection_dir(root_dir, selection_folder)
+        sel_dir = self._get_selection_dir(root_dir, selection_folder_name or selection_folder)
         planned_moves = self._resolve_bundle_destinations(candidate, sel_dir)
         targets = [src for src, _ in planned_moves]
 
-        # Pre-flight capacity check
-        self._verify_destination_capacity(sel_dir, targets)
-
         # Detect cross-filesystem boundaries
-        sel_dev = sel_dir.stat().st_dev
-        is_cross_mount = any(t.exists() and t.stat().st_dev != sel_dev for t in targets)
+        sel_dev = self._dev_of(sel_dir)
+        is_cross_mount = any(t.exists() and self._dev_of(t) != sel_dev for t in targets)
+
+        # Pre-flight capacity check: only a cross-mount move copies bytes. A same-filesystem
+        # move is a rename and needs no free space, so a nearly full card must not refuse it.
+        if is_cross_mount:
+            self._verify_destination_capacity(sel_dir, targets)
 
         affected: List[Tuple[Path, Path]] = []
 
@@ -521,9 +685,21 @@ class FileCullingManager:
                     sel_dir,
                     failed_names,
                 )
+                # The verified copies are the user's data now: hand back a record (marked partial
+                # through `unremoved_sources`) so the caller can keep it for undo and report
+                # "Copied to «folder» — original could not be removed" (FILE_OPERATIONS.md §4).
+                partial_record = CullingRecord(
+                    photo_id=candidate.id,
+                    action_type=CullingActionType.MOVE,
+                    original_primary_path=candidate.primary_path,
+                    affected_paths=staged_dsts,
+                    previous_status=PhotoStatus.CANDIDATE,
+                    unremoved_sources=[s for s, _ in failed_unlinks],
+                )
                 raise FileCullingError(
-                    f"Cross-filesystem move commit partially succeeded: destination replicas preserved, "
-                    f"but source files could not be removed: {failed_names}"
+                    f"Copied to {sel_dir.name} — original could not be removed: {failed_names}; "
+                    f"destination replicas preserved",
+                    partial_record=partial_record,
                 )
 
             affected = staged_dsts
@@ -542,9 +718,10 @@ class FileCullingManager:
         candidate: CandidatePhoto,
         root_dir: Path,
         selection_folder: Optional[str] = None,
+        selection_folder_name: Optional[str] = None,
     ) -> CullingRecord:
         """Atomically copy candidate photo and all bound companions to Selection/ (R-LINUX-CULL-04)."""
-        sel_dir = self._get_selection_dir(root_dir, selection_folder)
+        sel_dir = self._get_selection_dir(root_dir, selection_folder_name or selection_folder)
         planned_copies = self._resolve_bundle_destinations(candidate, sel_dir)
         targets = [src for src, _ in planned_copies]
 
@@ -595,35 +772,131 @@ class FileCullingManager:
             previous_status=PhotoStatus.CANDIDATE,
         )
 
+    def _use_gio(self) -> bool:
+        """True when the real desktop Trash (GIO) is used rather than the injected/test layout."""
+        return (
+            _HAVE_GIO
+            and self._trash_dir is None
+            and "XDG_DATA_HOME" not in os.environ
+            and self._mount_root_for_fn is None
+            and self._dev_of_fn is None
+        )
+
+    def _gio_trash_names(self, src_resolved: Path) -> List[str]:
+        """Names in GIO's ``trash:///`` listing whose recorded original path is ``src_resolved``."""
+        root = Gio.File.new_for_uri("trash:///")
+        enumerator = root.enumerate_children(
+            "standard::name,trash::orig-path", Gio.FileQueryInfoFlags.NONE, None
+        )
+        names: List[str] = []
+        while True:
+            item = enumerator.next_file(None)
+            if item is None:
+                return names
+            orig = item.get_attribute_byte_string("trash::orig-path")
+            if orig and Path(os.fsdecode(orig)) == src_resolved:
+                names.append(item.get_name())
+
+    def _trash_via_gio(self, src: Path) -> Tuple[Path, Path]:
+        """Trash ``src`` through GIO and return ``(files_path, info_path)`` of its trash entry.
+
+        Once GIO has trashed the file it is in the Trash whether or not we can find the entry, so
+        a failed lookup must never leave it there unrecorded: look again through GIO's own trash
+        listing, and failing that put the file back before raising.
+        """
+        src_resolved = src.resolve()
+        Gio.File.new_for_path(str(src_resolved)).trash(None)
+        located = self._find_trashed_entry(src)
+        names: List[str] = []
+        if located is None:
+            try:
+                names = self._gio_trash_names(src_resolved)
+            except Exception:
+                names = []
+            for trashed_name in names:
+                for base, _ in self._candidate_trash_bases(src):
+                    payload = base / "files" / trashed_name
+                    info = base / "info" / f"{trashed_name}.trashinfo"
+                    if (payload.exists() or payload.is_symlink()) and info.exists():
+                        located = (payload.resolve(), info.resolve())
+                        break
+                if located is not None:
+                    break
+        if located is not None:
+            return located
+        for trashed_name in names:
+            try:
+                Gio.File.new_for_uri("trash:///").get_child(trashed_name).move(
+                    Gio.File.new_for_path(str(src_resolved)), Gio.FileCopyFlags.NONE, None, None, None
+                )
+            except Exception:
+                continue
+            raise FileCullingError(
+                f"Could not track {src.name} after moving it to the Trash; it was restored to its folder"
+            )
+        raise FileCullingError(
+            f"{src.name} was moved to the Trash but could not be tracked or put back; "
+            f"restore it from the file manager's Trash"
+        )
+
     def trash_candidate(self, candidate: CandidatePhoto) -> CullingRecord:
         """Safely send candidate and companions to FreeDesktop Trash (R-LINUX-CULL-05)."""
         targets = candidate.all_paths
         trashed_paths: List[Tuple[Path, Path]] = []
+        trash_info_paths: Dict[Path, Path] = {}
 
         try:
             for src in targets:
-                if not src.exists():
+                if not src.exists() and not src.is_symlink():
                     continue
                 if is_gvfs_fuse_path(src):
                     # GIO cannot trash through the FUSE mount, and the cloud's own trash is out of
                     # undo's reach: keep the file in the local Trash under its real name instead.
                     name = candidate.name_of(src)
-                    dst_trash = self._trash_file_freedesktop(src, name)
-                    trashed_paths.append((src.resolve().parent / name, dst_trash))
-                elif _HAVE_GIO and self._trash_dir is None and "XDG_DATA_HOME" not in os.environ:
-                    gfile = Gio.File.new_for_path(str(src.resolve()))
-                    gfile.trash(None)
-                    located = self._find_trashed_file(src)
-                    trashed_paths.append((src, located if located is not None else Path(f"trash://{src.name}")))
-                else:
-                    dst_trash = self._trash_file_freedesktop(src)
+                    dst_trash, info_trash = self._trash_file_freedesktop(src, name)
+                    orig_key = src.resolve().parent / name
+                    trashed_paths.append((orig_key, dst_trash))
+                    trash_info_paths[orig_key] = info_trash
+                elif self._use_gio():
+                    dst_trash, info_trash = self._trash_via_gio(src)
                     trashed_paths.append((src, dst_trash))
+                    trash_info_paths[src] = info_trash
+                else:
+                    dst_trash, info_trash = self._trash_file_freedesktop(src)
+                    trashed_paths.append((src, dst_trash))
+                    trash_info_paths[src] = info_trash
         except Exception as e:
+            failed_rollbacks: List[Tuple[Path, Path, Exception]] = []
             for orig_src, trash_dst in reversed(trashed_paths):
                 try:
-                    self._restore_from_trash(orig_src, trash_dst)
-                except Exception:
-                    pass
+                    self._restore_from_trash(
+                        orig_src,
+                        trash_dst,
+                        info_path=trash_info_paths.get(orig_src),
+                    )
+                except Exception as rollback_err:
+                    failed_rollbacks.append((orig_src, trash_dst, rollback_err))
+            if failed_rollbacks:
+                failed_rollbacks.reverse()
+                still_trashed = [(s, d) for s, d, _ in failed_rollbacks]
+                still_info = {
+                    s: trash_info_paths[s]
+                    for s, _, _ in failed_rollbacks
+                    if s in trash_info_paths
+                }
+                partial_rec = CullingRecord(
+                    photo_id=candidate.id,
+                    action_type=CullingActionType.TRASH,
+                    original_primary_path=candidate.primary_path,
+                    affected_paths=still_trashed,
+                    previous_status=PhotoStatus.CANDIDATE,
+                    trash_info_paths=still_info,
+                )
+                failed_names = ", ".join(f"{s.name} ({err})" for s, _, err in failed_rollbacks)
+                raise FileCullingError(
+                    f"FreeDesktop trash failed ({e}); rollback also failed for: {failed_names}",
+                    partial_record=partial_rec,
+                ) from e
             raise FileCullingError(f"FreeDesktop trash failed, rolled back: {e}") from e
 
         candidate.status = PhotoStatus.TRASHED
@@ -633,6 +906,7 @@ class FileCullingManager:
             original_primary_path=candidate.primary_path,
             affected_paths=trashed_paths,
             previous_status=PhotoStatus.CANDIDATE,
+            trash_info_paths=trash_info_paths,
         )
 
     def _resolve_undo_targets(
@@ -757,6 +1031,13 @@ class FileCullingManager:
                 candidate.display_names.pop(orig_src, None)
                 candidate.display_names[restore_target] = restore_target.name
 
+    @staticmethod
+    def _safe_resolve(path: Path) -> Path:
+        try:
+            return path.resolve()
+        except OSError:
+            return path
+
     def undo_culling(self, record: CullingRecord, candidate: Optional[CandidatePhoto] = None) -> bool:
         """Atomically reverse culling operation with absolute source preservation (R-LINUX-CULL-06/07)."""
         if record.action_type == CullingActionType.COPY:
@@ -778,7 +1059,25 @@ class FileCullingManager:
         elif record.action_type == CullingActionType.MOVE:
             # === Transactional Move Undo (R-LINUX-CULL-07) ===
             # Restore files from Selection/ back to original source directory (with collision suffix if occupied)
-            undo_targets = self._resolve_undo_targets(record, candidate)
+            #
+            # A partial move (copy verified, original not removable) left some originals in
+            # place. Restoring their copies would put a "-2" duplicate next to the original
+            # (D-3), so those copies are deleted instead (docs/shared/FILE_OPERATIONS.md §3);
+            # a copy whose original has meanwhile disappeared is the only one left and is
+            # restored like any other member.
+            still_home: List[Tuple[Path, Path]] = []
+            to_restore: List[Tuple[Path, Path]] = list(record.affected_paths)
+            if record.unremoved_sources:
+                to_restore = []
+                unremoved = {self._safe_resolve(p) for p in record.unremoved_sources}
+                for pair in record.affected_paths:
+                    src_of_pair = pair[0]
+                    if self._safe_resolve(src_of_pair) in unremoved and src_of_pair.exists():
+                        still_home.append(pair)
+                    else:
+                        to_restore.append(pair)
+            restore_record = dataclasses.replace(record, affected_paths=to_restore)
+            undo_targets = self._resolve_undo_targets(restore_record, candidate)
             restored_pairs: List[Tuple[Path, Path]] = []
             completed_moves: List[Tuple[Path, Path]] = []
             try:
@@ -787,7 +1086,7 @@ class FileCullingManager:
                     dst_res = dst.resolve()
                     if dst_res != target_res and dst.exists():
                         restore_target.parent.mkdir(parents=True, exist_ok=True)
-                        if restore_target.parent.stat().st_dev == dst.stat().st_dev:
+                        if self._dev_of(restore_target.parent) == self._dev_of(dst):
                             _move_no_overwrite(dst, restore_target)
                         else:
                             _copy_file(dst, restore_target, fsync=True)
@@ -800,7 +1099,7 @@ class FileCullingManager:
                 for moved_target, orig_dst in reversed(completed_moves):
                     if moved_target.exists() and not orig_dst.exists():
                         try:
-                            if orig_dst.parent.stat().st_dev == moved_target.stat().st_dev:
+                            if self._dev_of(orig_dst.parent) == self._dev_of(moved_target):
                                 _move_no_overwrite(moved_target, orig_dst)
                             else:
                                 _copy_file(moved_target, orig_dst, fsync=True)
@@ -808,6 +1107,15 @@ class FileCullingManager:
                         except Exception:
                             pass
                 raise FileCullingError(f"Failed to restore moved file during undo: {e}") from e
+
+            for src, dst in still_home:
+                if dst.exists() and self._safe_resolve(dst) != self._safe_resolve(src):
+                    try:
+                        dst.unlink()
+                    except Exception as e:
+                        raise FileCullingError(
+                            f"Failed to delete the copy of {src.name} during undo: {e}"
+                        ) from e
 
             if candidate:
                 self._update_candidate_restored_paths(candidate, restored_pairs)
@@ -817,13 +1125,27 @@ class FileCullingManager:
 
         elif record.action_type == CullingActionType.TRASH:
             # === Transactional Trash Undo (R-LINUX-CULL-07) ===
-            # Restore trashed primary image and all companions from FreeDesktop Trash
+            # Restore trashed primary image and all companions from their exact recorded Trash paths
             undo_targets = self._resolve_undo_targets(record, candidate)
+            for orig_src, _restore_target, dst in undo_targets:
+                if dst is None or str(dst).startswith("trash://") or (not dst.exists() and not dst.is_symlink()):
+                    raise FileCullingError(
+                        f"Failed to restore trashed file {orig_src.name} during undo: "
+                        f"recorded trash item {dst} is missing"
+                    )
             restored_pairs = []
             for orig_src, restore_target, dst in undo_targets:
                 try:
-                    self._restore_from_trash(orig_src, dst, restore_target=restore_target)
+                    info_path = record.trash_info_paths.get(orig_src)
+                    self._restore_from_trash(
+                        orig_src,
+                        dst,
+                        restore_target=restore_target,
+                        info_path=info_path,
+                    )
                     restored_pairs.append((orig_src, restore_target))
+                except FileCullingError:
+                    raise
                 except Exception as e:
                     raise FileCullingError(f"Failed to restore trashed file {orig_src.name} during undo: {e}") from e
             if candidate:

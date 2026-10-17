@@ -20,8 +20,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
@@ -122,6 +125,8 @@ class ImageRepositoryImpl @Inject constructor(
     companion object {
         private const val TAG = "ImageRepositoryImpl"
         private const val SELECTION_FOLDER_NAME = "Selection"
+        private const val SECONDARY_SELECTION_FOLDER_NAME = "Final"
+        const val SELECTION_MARKER_FILE_NAME = ".photoselector-selection"
         private const val RAW_SUBFOLDER = "RAW"
         private const val JPEG_SUBFOLDER = "JPEG"
         private const val SINGLE_FOLDER_KEY = "TARGET"
@@ -228,15 +233,71 @@ class ImageRepositoryImpl @Inject constructor(
                 n++
             }
         }
+
+        data class SafeToFormatVerdict(
+            val isSafe: Boolean,
+            val verifiedCount: Int,
+            val missingOrEmptyFiles: List<String>,
+            val summaryMessage: String,
+        )
+
+        /**
+         * Verify that all kept filenames from a culling session are present and non-empty
+         * in the destination folder before formatting an OTG SD card (`U-33`).
+         */
+        internal fun verifySafeToFormat(
+            keptFileNames: Collection<String>,
+            destinationFilesWithSizes: Map<String, Long>,
+        ): SafeToFormatVerdict {
+            if (keptFileNames.isEmpty()) {
+                return SafeToFormatVerdict(
+                    isSafe = false,
+                    verifiedCount = 0,
+                    missingOrEmptyFiles = emptyList(),
+                    summaryMessage = "No kept photos recorded in this session yet.",
+                )
+            }
+            val lowerDest = destinationFilesWithSizes.entries.associate { (k, v) -> k.lowercase() to v }
+            val missing = mutableListOf<String>()
+            var verified = 0
+            for (name in keptFileNames) {
+                val stem = extractPrimaryStem(name).lowercase()
+                val matchedSize = lowerDest[name.lowercase()]
+                    ?: lowerDest.entries.firstOrNull { (destName, _) ->
+                        extractPrimaryStem(destName).lowercase() == stem
+                    }?.value
+                if (matchedSize != null && matchedSize > 0L) {
+                    verified++
+                } else {
+                    missing.add(name)
+                }
+            }
+            val safe = missing.isEmpty() && verified == keptFileNames.size
+            val msg = if (safe) {
+                "Safe to format SD card: all $verified kept photo(s) verified on destination storage."
+            } else {
+                "Do NOT format SD card: ${missing.size} of ${keptFileNames.size} kept photo(s) missing or empty (${missing.take(3).joinToString()})."
+            }
+            return SafeToFormatVerdict(
+                isSafe = safe,
+                verifiedCount = verified,
+                missingOrEmptyFiles = missing,
+                summaryMessage = msg,
+            )
+        }
     }
 
     private val transferSemaphore = Semaphore(MAX_CONCURRENT_TRANSFERS)
+    private val destinationLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private fun destinationLockFor(destinationKey: String): Mutex =
+        destinationLocks.getOrPut(destinationKey) { Mutex() }
 
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
     internal var documentMover: SafDocumentMover = DefaultSafDocumentMover
 
     private sealed class CopyStepResult {
-        data class Success(val destinationUri: String) : CopyStepResult()
+        data class Success(val destinationFile: DocumentFile, val destinationUri: String) : CopyStepResult()
         data class Failure(val reason: String) : CopyStepResult()
     }
 
@@ -311,85 +372,202 @@ class ImageRepositoryImpl @Inject constructor(
             }
         }
 
+    override suspend fun deleteBundle(context: Context, item: ImageItem): Boolean =
+        withContext(ioDispatcher) {
+            var allDeleted = true
+            for (file in item.allFiles) {
+                val deleted = deleteImage(context, Uri.parse(file.uri))
+                if (!deleted) {
+                    allDeleted = false
+                }
+            }
+            allDeleted
+        }
+
     override suspend fun moveImage(
         context: Context,
         sourceUri: Uri,
         destFolderUri: Uri,
         sorting: Boolean
-    ): FileOperationResult = transferSemaphore.withPermit {
-        withContext(ioDispatcher) {
-            val source = sourceUri.toString()
-            try {
-                val folderName = settingsRepository.selectionFolderName.first()
-                    .trim().ifEmpty { SELECTION_FOLDER_NAME }
-                moveOrCopySingle(
-                    context = context,
-                    sourceUri = sourceUri,
-                    destFolderUri = destFolderUri,
-                    sorting = sorting,
-                    selectionFolderName = folderName,
-                    isMove = true,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to move image: $sourceUri", e)
-                FileOperationResult.failure(source, e.message)
-            }
-        }
-    }
+    ): FileOperationResult =
+        transferBundle(
+            context = context,
+            sourceUris = listOf(sourceUri),
+            destFolderUri = destFolderUri,
+            sorting = sorting,
+            isMove = true,
+        ).firstOrNull() ?: FileOperationResult.failure(sourceUri.toString(), "Move failed")
 
     override suspend fun copyImage(
         context: Context,
         sourceUri: Uri,
         destFolderUri: Uri,
         sorting: Boolean
-    ): FileOperationResult = transferSemaphore.withPermit {
-        withContext(ioDispatcher) {
-            val source = sourceUri.toString()
-            try {
-                val folderName = settingsRepository.selectionFolderName.first()
-                    .trim().ifEmpty { SELECTION_FOLDER_NAME }
-                moveOrCopySingle(
-                    context = context,
-                    sourceUri = sourceUri,
-                    destFolderUri = destFolderUri,
-                    sorting = sorting,
-                    selectionFolderName = folderName,
-                    isMove = false,
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to copy image: $sourceUri", e)
-                FileOperationResult.failure(source, e.message)
-            }
-        }
+    ): FileOperationResult =
+        transferBundle(
+            context = context,
+            sourceUris = listOf(sourceUri),
+            destFolderUri = destFolderUri,
+            sorting = sorting,
+            isMove = false,
+        ).firstOrNull() ?: FileOperationResult.failure(sourceUri.toString(), "Copy failed")
+
+    override suspend fun moveBundle(
+        context: Context,
+        item: ImageItem,
+        destFolderUri: Uri,
+        sorting: Boolean,
+    ): FileOperationResult = transferItemBundle(
+        context = context,
+        item = item,
+        destFolderUri = destFolderUri,
+        sorting = sorting,
+        isMove = true,
+    )
+
+    override suspend fun copyBundle(
+        context: Context,
+        item: ImageItem,
+        destFolderUri: Uri,
+        sorting: Boolean,
+    ): FileOperationResult = transferItemBundle(
+        context = context,
+        item = item,
+        destFolderUri = destFolderUri,
+        sorting = sorting,
+        isMove = false,
+    )
+
+    private suspend fun transferItemBundle(
+        context: Context,
+        item: ImageItem,
+        destFolderUri: Uri,
+        sorting: Boolean,
+        isMove: Boolean,
+    ): FileOperationResult {
+        val sourceUris = item.allFiles.map { Uri.parse(it.uri) }
+        val results = transferBundle(
+            context = context,
+            sourceUris = sourceUris,
+            destFolderUri = destFolderUri,
+            sorting = sorting,
+            isMove = isMove,
+            parentDocumentId = item.parentDocumentId,
+        )
+        return aggregateBundleResults(
+            primarySourceUri = item.uri,
+            results = results,
+            parentDocumentId = item.parentDocumentId,
+        )
     }
 
     /**
-     * Take a filed photograph back out of the Selection.
-     *
-     * Implemented as an unsorted move in the opposite direction rather than as a
-     * second code path that could disagree with the first. See
-     * [ImageRepository.undoMove] for the parent-folder limitation.
+     * Take a filed photograph back out of the Selection and restore it to
+     * [restoreFolderUri] without creating a `Selection/` subfolder.
      */
     override suspend fun undoMove(
         context: Context,
         movedTo: Uri,
         restoreFolderUri: Uri,
-    ): FileOperationResult = moveImage(
+    ): FileOperationResult = undoMoveBundle(
         context = context,
-        sourceUri = movedTo,
-        destFolderUri = restoreFolderUri,
-        sorting = false,
+        destinationUris = listOf(movedTo.toString()),
+        rootFolderUri = restoreFolderUri,
+        parentDocumentId = null,
+        copiesOfSurvivingOriginals = emptyMap(),
     )
+
+    override suspend fun undoMoveBundle(
+        context: Context,
+        destinationUris: List<String>,
+        rootFolderUri: Uri,
+        parentDocumentId: String?,
+        copiesOfSurvivingOriginals: Map<String, String>,
+    ): FileOperationResult = transferSemaphore.withPermit {
+        withContext(ioDispatcher) {
+            val primarySource = destinationUris.firstOrNull().orEmpty()
+            if (destinationUris.isEmpty()) {
+                return@withContext FileOperationResult.failure(
+                    sourceUri = "",
+                    error = "No files to restore",
+                    parentDocumentId = parentDocumentId,
+                )
+            }
+            try {
+                // A copy whose original is still there (partial move) is deleted rather than
+                // restored: restoring would put a duplicate next to the original. A copy whose
+                // original has since disappeared is the only one left, so it is restored.
+                val deletableCopies = copiesOfSurvivingOriginals.filter { (_, original) ->
+                    DocumentFile.fromSingleUri(context, Uri.parse(original))?.exists() == true
+                }.keys
+                var deleteFailed: String? = null
+                deletableCopies.forEach { copyUri ->
+                    if (!deleteImage(context, Uri.parse(copyUri))) deleteFailed = copyUri
+                }
+                deleteFailed?.let {
+                    return@withContext FileOperationResult.failure(
+                        sourceUri = it,
+                        error = "Could not delete the copy in the destination folder",
+                        parentDocumentId = parentDocumentId,
+                    )
+                }
+                val toRestore = destinationUris.filterNot { it in deletableCopies }
+                if (toRestore.isEmpty()) {
+                    return@withContext FileOperationResult.success(
+                        sourceUri = primarySource,
+                        destinationUri = null,
+                        destinationUris = emptyList(),
+                        parentDocumentId = parentDocumentId,
+                    )
+                }
+                val restore = resolveRestoreFolder(context, rootFolderUri, parentDocumentId)
+                    ?: return@withContext FileOperationResult.failure(
+                        sourceUri = primarySource,
+                        error = "Could not resolve the original folder",
+                        parentDocumentId = parentDocumentId,
+                    )
+                val restoreFolder = restore.folder
+                val sourceUris = toRestore.map { Uri.parse(it) }
+                val results = executeBundleTransfer(
+                    context = context,
+                    sourceUris = sourceUris,
+                    treeRootUri = rootFolderUri,
+                    baseTargetFolder = restoreFolder,
+                    sorting = false,
+                    targetFolderLabel = restoreFolder.name ?: "original folder",
+                    isMove = true,
+                    parentDocumentId = parentDocumentId,
+                )
+                val aggregated = aggregateBundleResults(
+                    primarySourceUri = primarySource,
+                    results = results,
+                    parentDocumentId = parentDocumentId,
+                )
+                if (restore.fellBackToRoot && aggregated.success) {
+                    aggregated.copy(
+                        notice = "Restored to the opened folder — the original folder no longer exists",
+                    )
+                } else {
+                    aggregated
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to undo bundle move: $destinationUris", e)
+                FileOperationResult.failure(primarySource, e.message, parentDocumentId)
+            }
+        }
+    }
 
     /**
      * Transfer a companion bundle (primary + RAW/JPEG twin + XMP sidecars +
-     * `-Edit` derivatives) into [destFolderUri] using a single cursor query per
-     * target folder and a shared collision suffix (`-2`, `-3`, …) across the
-     * entire bundle so pairing is never broken.
+     * `-Edit` derivatives) into `<destFolderUri>/<selectionFolderName>` using a
+     * single cursor query per target folder and a shared collision suffix
+     * (`-2`, `-3`, …) across the entire bundle so pairing is never broken.
+     *
+     * Always resolves or creates `<destFolderUri>/<selectionFolderName>`
+     * (`Selection` by default); [sorting] only controls whether `RAW/` and
+     * `JPEG/` subfolders are created inside that Selection folder (U-04c).
      */
     internal suspend fun transferBundle(
         context: Context,
@@ -397,215 +575,379 @@ class ImageRepositoryImpl @Inject constructor(
         destFolderUri: Uri,
         sorting: Boolean,
         isMove: Boolean,
+        parentDocumentId: String? = null,
     ): List<FileOperationResult> = transferSemaphore.withPermit {
         withContext(ioDispatcher) {
             if (sourceUris.isEmpty()) return@withContext emptyList()
-            val folderName = settingsRepository.selectionFolderName.first()
-                .trim().ifEmpty { SELECTION_FOLDER_NAME }
-
-            val destFolder = DocumentFile.fromTreeUri(context, destFolderUri)
-                ?: return@withContext sourceUris.map { uri ->
-                    FileOperationResult.failure(uri.toString(), "Could not write to the $folderName folder")
+            try {
+                val primaryFolderName = settingsRepository.selectionFolderName.first()
+                    .trim().ifEmpty { SELECTION_FOLDER_NAME }
+                val secondaryFolderName = try {
+                    settingsRepository.secondarySelectionFolderName.firstOrNull()
+                        ?.trim()?.ifEmpty { SECONDARY_SELECTION_FOLDER_NAME }
+                        ?: SECONDARY_SELECTION_FOLDER_NAME
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    SECONDARY_SELECTION_FOLDER_NAME
                 }
-
-            val selectionDir = if (sorting) {
-                destFolder.findFile(folderName)
-                    ?: destFolder.createDirectory(folderName)
-                    ?: return@withContext sourceUris.map { uri ->
-                        FileOperationResult.failure(uri.toString(), "Could not write to the $folderName folder")
-                    }
-            } else {
-                destFolder
-            }
-
-            data class ResolvedSource(
-                val uri: Uri,
-                val doc: DocumentFile?,
-                val fileName: String?,
-                val folderKey: String,
-                val targetFolder: DocumentFile?,
-            )
-
-            val targetFoldersByKey = LinkedHashMap<String, DocumentFile>()
-            val resolvedSources = sourceUris.map { uri ->
-                val doc = DocumentFile.fromSingleUri(context, uri)
-                val name = doc?.name
-                if (name == null) {
-                    ResolvedSource(uri, doc, null, SINGLE_FOLDER_KEY, null)
-                } else if (sorting) {
-                    val key = ImageFormats.selectionSubfolder(name).name
-                    val target = targetFoldersByKey.getOrPut(key) {
-                        determineTargetFolder(name, selectionDir)
-                    }
-                    ResolvedSource(uri, doc, name, key, target)
-                } else {
-                    targetFoldersByKey.getOrPut(SINGLE_FOLDER_KEY) { destFolder }
-                    ResolvedSource(uri, doc, name, SINGLE_FOLDER_KEY, destFolder)
+                val customDestUriStr = try {
+                    settingsRepository.customSelectionDestinationUri.firstOrNull()
+                        ?.trim()?.takeIf { it.isNotEmpty() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
-            }
+                val effectiveDestRootUri = customDestUriStr?.let { Uri.parse(it) } ?: destFolderUri
 
-            val existingNamesByFolder = targetFoldersByKey.mapValues { (_, folder) ->
-                queryExistingDisplayNames(context, folder)
-            }
-            val validNames = resolvedSources.mapNotNull { it.fileName }
-            val primaryStem = validNames.firstOrNull()?.let(::extractPrimaryStem).orEmpty()
-            val folderKeyByName = resolvedSources
-                .filter { it.fileName != null }
-                .associate { it.fileName!! to it.folderKey }
+                // Two transfers into the same destination must not interleave "pick a free name ->
+                // create the file" or "find the folder -> create it": the loser would overwrite the
+                // winner's file or leave a second "Selection (1)" folder (finding D-5). One lock per
+                // destination root; transfers to different destinations still run in parallel.
+                destinationLockFor(effectiveDestRootUri.toString()).withLock {
 
-            val desiredNames = resolveCollisionFreeBundleNames(
-                fileNames = validNames,
-                primaryStem = primaryStem,
-                existingNamesByFolder = existingNamesByFolder,
-                folderForFile = { folderKeyByName[it] ?: SINGLE_FOLDER_KEY },
-            )
+                    val destFolder = DocumentFile.fromTreeUri(context, effectiveDestRootUri)
+                        ?: return@withContext sourceUris.map { uri ->
+                            FileOperationResult.failure(
+                                sourceUri = uri.toString(),
+                                error = "Could not write to the $primaryFolderName folder",
+                                parentDocumentId = parentDocumentId,
+                            )
+                        }
 
-            resolvedSources.map { src ->
-                val sourceStr = src.uri.toString()
-                val doc = src.doc
-                val name = src.fileName
-                val targetFolder = src.targetFolder
-                if (doc == null || name == null || targetFolder == null) {
-                    FileOperationResult.failure(sourceStr, "Could not write to the $folderName folder")
-                } else {
-                    val desiredName = desiredNames[name] ?: name
-                    executeSingleTransfer(
+                    val isSecondPass = customDestUriStr == null && (
+                        destFolder.name?.equals(primaryFolderName, ignoreCase = true) == true ||
+                            runCatching { destFolder.findFile(SELECTION_MARKER_FILE_NAME) != null }.getOrDefault(false)
+                        )
+                    val folderName = if (isSecondPass) secondaryFolderName else primaryFolderName
+
+                    val selectionDir = destFolder.findFile(folderName)
+                        ?: destFolder.createDirectory(folderName)
+                        ?: return@withContext sourceUris.map { uri ->
+                            FileOperationResult.failure(
+                                sourceUri = uri.toString(),
+                                error = "Could not write to the $folderName folder",
+                                parentDocumentId = parentDocumentId,
+                            )
+                        }
+
+                    val results = executeBundleTransfer(
                         context = context,
-                        sourceUri = src.uri,
-                        sourceDoc = doc,
-                        fileName = name,
-                        desiredName = desiredName,
-                        destFolderUri = destFolderUri,
-                        targetFolder = targetFolder,
-                        selectionFolderName = folderName,
+                        sourceUris = sourceUris,
+                        treeRootUri = effectiveDestRootUri,
+                        baseTargetFolder = selectionDir,
+                        sorting = sorting,
+                        targetFolderLabel = folderName,
                         isMove = isMove,
+                        parentDocumentId = parentDocumentId,
                     )
-                }
-            }
-        }
-    }
-
-    private suspend fun moveOrCopySingle(
-        context: Context,
-        sourceUri: Uri,
-        destFolderUri: Uri,
-        sorting: Boolean,
-        selectionFolderName: String,
-        isMove: Boolean,
-    ): FileOperationResult {
-        val source = sourceUri.toString()
-        val sourceDoc = DocumentFile.fromSingleUri(context, sourceUri)
-            ?: return FileOperationResult.failure(source, if (isMove) "Copy step failed" else "Could not write to the $selectionFolderName folder")
-        val fileName = sourceDoc.name
-            ?: return FileOperationResult.failure(source, if (isMove) "Copy step failed" else "Could not write to the $selectionFolderName folder")
-
-        val destFolder = DocumentFile.fromTreeUri(context, destFolderUri)
-            ?: return FileOperationResult.failure(source, if (isMove) "Copy step failed" else "Could not write to the $selectionFolderName folder")
-
-        val targetFolder = if (sorting) {
-            val selectionDir = destFolder.findFile(selectionFolderName)
-                ?: destFolder.createDirectory(selectionFolderName)
-                ?: return FileOperationResult.failure(source, if (isMove) "Copy step failed" else "Could not write to the $selectionFolderName folder")
-            determineTargetFolder(fileName, selectionDir)
-        } else {
-            destFolder
-        }
-
-        // Single cursor query to find existing display names in targetFolder.
-        val existingNames = queryExistingDisplayNames(context, targetFolder)
-        val desiredName = resolveCollisionFreeBundleNames(
-            fileNames = listOf(fileName),
-            primaryStem = extractPrimaryStem(fileName),
-            existingNamesByFolder = mapOf(SINGLE_FOLDER_KEY to existingNames),
-            folderForFile = { SINGLE_FOLDER_KEY },
-        ).getValue(fileName)
-
-        return executeSingleTransfer(
-            context = context,
-            sourceUri = sourceUri,
-            sourceDoc = sourceDoc,
-            fileName = fileName,
-            desiredName = desiredName,
-            destFolderUri = destFolderUri,
-            targetFolder = targetFolder,
-            selectionFolderName = selectionFolderName,
-            isMove = isMove,
-        )
-    }
-
-    private suspend fun executeSingleTransfer(
-        context: Context,
-        sourceUri: Uri,
-        sourceDoc: DocumentFile,
-        fileName: String,
-        desiredName: String,
-        destFolderUri: Uri,
-        targetFolder: DocumentFile,
-        selectionFolderName: String,
-        isMove: Boolean,
-    ): FileOperationResult {
-        val source = sourceUri.toString()
-        if (sourceUri == targetFolder.uri) {
-            return FileOperationResult.success(source, source)
-        }
-
-        // Attempt atomic DocumentsContract.moveDocument when moving without a
-        // collision rename and the provider supports FLAG_SUPPORTS_MOVE.
-        if (isMove && desiredName == fileName) {
-            val sourceParentUri = resolveSourceParentUri(sourceUri, destFolderUri)
-            if (documentMover.canMoveDocument(context, sourceUri, sourceParentUri, targetFolder.uri) &&
-                sourceParentUri != null
-            ) {
-                val movedUri = documentMover.moveDocument(
-                    context = context,
-                    sourceUri = sourceUri,
-                    sourceParentUri = sourceParentUri,
-                    targetFolderUri = targetFolder.uri,
-                )
-                if (movedUri != null) {
-                    return FileOperationResult.success(source, movedUri.toString())
-                }
-            }
-        }
-
-        val mimeType = sourceDoc.type ?: "application/octet-stream"
-        return when (
-            val copyResult = copyToTargetFolder(
-                context = context,
-                sourceUri = sourceUri,
-                sourceDoc = sourceDoc,
-                targetFolder = targetFolder,
-                mimeType = mimeType,
-                desiredName = desiredName,
-                selectionFolderName = selectionFolderName,
-            )
-        ) {
-            is CopyStepResult.Failure -> FileOperationResult.failure(source, copyResult.reason)
-            is CopyStepResult.Success -> {
-                if (!isMove) {
-                    FileOperationResult.success(source, copyResult.destinationUri)
-                } else {
-                    val deleted = try {
-                        deleteImage(context, sourceUri)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to delete source after verified copy: $sourceUri", e)
-                        false
+                    if (results.any { it.success || it.partial }) {
+                        ensureSelectionMarkerFile(selectionDir)
                     }
-                    if (deleted) {
-                        FileOperationResult.success(source, copyResult.destinationUri)
-                    } else {
-                        // The copy is verified on disk, so never delete it when source
-                        // removal fails; report a partial outcome instead.
-                        FileOperationResult.partial(
-                            sourceUri = source,
-                            destinationUri = copyResult.destinationUri,
-                            error = "Copied to $selectionFolderName — original could not be removed",
+                    results
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to transfer bundle: $sourceUris", e)
+                sourceUris.map { uri ->
+                    FileOperationResult.failure(uri.toString(), e.message, parentDocumentId)
+                }
+            }
+        }
+    }
+
+    private fun ensureSelectionMarkerFile(selectionDir: DocumentFile) {
+        try {
+            if (selectionDir.findFile(SELECTION_MARKER_FILE_NAME) == null) {
+                selectionDir.createFile("application/octet-stream", SELECTION_MARKER_FILE_NAME)
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "Could not create marker file in ${selectionDir.uri}: ${e.message}")
+        }
+    }
+
+    private fun aggregateBundleResults(
+        primarySourceUri: String,
+        results: List<FileOperationResult>,
+        parentDocumentId: String?,
+    ): FileOperationResult {
+        if (results.isEmpty()) {
+            return FileOperationResult.failure(primarySourceUri, "No files in bundle", parentDocumentId)
+        }
+        val destUris = results.mapNotNull { it.destinationUri }
+        val primaryDest = destUris.firstOrNull()
+        return when {
+            results.all { it.success } -> FileOperationResult.success(
+                sourceUri = primarySourceUri,
+                destinationUri = primaryDest,
+                destinationUris = destUris,
+                parentDocumentId = parentDocumentId,
+            )
+            results.any { it.partial } -> FileOperationResult.partial(
+                sourceUri = primarySourceUri,
+                destinationUri = primaryDest ?: "",
+                error = results.firstNotNullOfOrNull { it.error }
+                    ?: "Copied, but the original could not be removed",
+                destinationUris = destUris,
+                parentDocumentId = parentDocumentId,
+                copiesOfSurvivingOriginals = results
+                    .filter { it.partial }
+                    .fold(emptyMap()) { acc, r -> acc + r.copiesOfSurvivingOriginals },
+            )
+            else -> FileOperationResult.failure(
+                sourceUri = primarySourceUri,
+                error = results.firstNotNullOfOrNull { it.error },
+                parentDocumentId = parentDocumentId,
+            )
+        }
+    }
+
+    private data class ResolvedSource(
+        val uri: Uri,
+        val doc: DocumentFile?,
+        val fileName: String?,
+        val folderKey: String,
+        val targetFolder: DocumentFile?,
+    )
+
+    private suspend fun executeBundleTransfer(
+        context: Context,
+        sourceUris: List<Uri>,
+        treeRootUri: Uri,
+        baseTargetFolder: DocumentFile,
+        sorting: Boolean,
+        targetFolderLabel: String,
+        isMove: Boolean,
+        parentDocumentId: String?,
+    ): List<FileOperationResult> {
+        val targetFoldersByKey = LinkedHashMap<String, DocumentFile>()
+        val resolvedSources = sourceUris.map { uri ->
+            val doc = DocumentFile.fromSingleUri(context, uri)
+            val name = doc?.name
+            if (name == null) {
+                ResolvedSource(uri, doc, null, SINGLE_FOLDER_KEY, null)
+            } else if (sorting) {
+                val key = ImageFormats.selectionSubfolder(name).name
+                val target = targetFoldersByKey.getOrPut(key) {
+                    determineTargetFolder(name, baseTargetFolder)
+                }
+                ResolvedSource(uri, doc, name, key, target)
+            } else {
+                targetFoldersByKey.getOrPut(SINGLE_FOLDER_KEY) { baseTargetFolder }
+                ResolvedSource(uri, doc, name, SINGLE_FOLDER_KEY, baseTargetFolder)
+            }
+        }
+
+        if (resolvedSources.any { it.doc == null || it.fileName == null || it.targetFolder == null }) {
+            return resolvedSources.map { src ->
+                FileOperationResult.failure(
+                    sourceUri = src.uri.toString(),
+                    error = "Could not write to the $targetFolderLabel folder",
+                    parentDocumentId = parentDocumentId,
+                )
+            }
+        }
+
+        val existingNamesByFolder = targetFoldersByKey.mapValues { (_, folder) ->
+            queryExistingDisplayNames(context, folder)
+        }
+        val validNames = resolvedSources.mapNotNull { it.fileName }
+        val primaryStem = validNames.firstOrNull()?.let(::extractPrimaryStem).orEmpty()
+        val folderKeyByName = resolvedSources.associate { it.fileName!! to it.folderKey }
+
+        val desiredNames = resolveCollisionFreeBundleNames(
+            fileNames = validNames,
+            primaryStem = primaryStem,
+            existingNamesByFolder = existingNamesByFolder,
+            folderForFile = { folderKeyByName[it] ?: SINGLE_FOLDER_KEY },
+        )
+
+        // Single-file fast path: attempt atomic DocumentsContract.moveDocument
+        // when moving without a collision rename and the provider supports it.
+        if (resolvedSources.size == 1 && isMove) {
+            val single = resolvedSources.single()
+            val name = single.fileName!!
+            val desiredName = desiredNames[name] ?: name
+            val targetFolder = single.targetFolder!!
+            if (single.uri == targetFolder.uri) {
+                val uriStr = single.uri.toString()
+                return listOf(
+                    FileOperationResult.success(
+                        sourceUri = uriStr,
+                        destinationUri = uriStr,
+                        destinationUris = listOf(uriStr),
+                        parentDocumentId = parentDocumentId,
+                    )
+                )
+            }
+            if (desiredName == name) {
+                val sourceParentUri = resolveSourceParentUri(single.uri, treeRootUri)
+                if (documentMover.canMoveDocument(context, single.uri, sourceParentUri, targetFolder.uri) &&
+                    sourceParentUri != null
+                ) {
+                    val movedUri = documentMover.moveDocument(
+                        context = context,
+                        sourceUri = single.uri,
+                        sourceParentUri = sourceParentUri,
+                        targetFolderUri = targetFolder.uri,
+                    )
+                    if (movedUri != null) {
+                        val movedStr = movedUri.toString()
+                        return listOf(
+                            FileOperationResult.success(
+                                sourceUri = single.uri.toString(),
+                                destinationUri = movedStr,
+                                destinationUris = listOf(movedStr),
+                                parentDocumentId = parentDocumentId,
+                            )
                         )
                     }
                 }
             }
+        }
+
+        // Phase 1: Copy and byte-verify every member of the bundle before
+        // deleting any source file. If any copy fails, clean up all newly
+        // created destination files from this transaction and keep all sources intact.
+        val stagedCopies = ArrayList<Pair<ResolvedSource, DocumentFile>>(resolvedSources.size)
+        for (src in resolvedSources) {
+            val doc = src.doc!!
+            val name = src.fileName!!
+            val targetFolder = src.targetFolder!!
+            val desiredName = desiredNames[name] ?: name
+            val mimeType = doc.type ?: "application/octet-stream"
+
+            val copyResult = try {
+                copyToTargetFolder(
+                    context = context,
+                    sourceUri = src.uri,
+                    sourceDoc = doc,
+                    targetFolder = targetFolder,
+                    mimeType = mimeType,
+                    desiredName = desiredName,
+                    selectionFolderName = targetFolderLabel,
+                )
+            } catch (e: CancellationException) {
+                stagedCopies.forEach { (_, destDoc) -> cleanUpFailedCopy(destDoc) }
+                throw e
+            } catch (e: Exception) {
+                stagedCopies.forEach { (_, destDoc) -> cleanUpFailedCopy(destDoc) }
+                throw e
+            }
+
+            when (copyResult) {
+                is CopyStepResult.Failure -> {
+                    stagedCopies.forEach { (_, destDoc) -> cleanUpFailedCopy(destDoc) }
+                    return resolvedSources.map { member ->
+                        FileOperationResult.failure(
+                            sourceUri = member.uri.toString(),
+                            error = copyResult.reason,
+                            parentDocumentId = parentDocumentId,
+                        )
+                    }
+                }
+                is CopyStepResult.Success -> {
+                    stagedCopies.add(src to copyResult.destinationFile)
+                }
+            }
+        }
+
+        val allDestUris = stagedCopies.map { (_, destDoc) -> destDoc.uri.toString() }
+        if (!isMove) {
+            return stagedCopies.map { (src, destDoc) ->
+                FileOperationResult.success(
+                    sourceUri = src.uri.toString(),
+                    destinationUri = destDoc.uri.toString(),
+                    destinationUris = allDestUris,
+                    parentDocumentId = parentDocumentId,
+                )
+            }
+        }
+
+        // Phase 2: All destination copies are verified on disk. Now delete all
+        // source files; if any source deletion fails, keep the verified copies
+        // and report a partial outcome.
+        var anyDeleteFailed = false
+        val survivingOriginals = LinkedHashMap<String, String>() // destination copy -> original kept
+        for ((src, destDoc) in stagedCopies) {
+            val deleted = try {
+                deleteImage(context, src.uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to delete source after verified copy: ${src.uri}", e)
+                false
+            }
+            if (!deleted) {
+                anyDeleteFailed = true
+                survivingOriginals[destDoc.uri.toString()] = src.uri.toString()
+            }
+        }
+
+        return if (!anyDeleteFailed) {
+            stagedCopies.map { (src, destDoc) ->
+                FileOperationResult.success(
+                    sourceUri = src.uri.toString(),
+                    destinationUri = destDoc.uri.toString(),
+                    destinationUris = allDestUris,
+                    parentDocumentId = parentDocumentId,
+                )
+            }
+        } else {
+            val partialError = "Copied to $targetFolderLabel — original could not be removed"
+            stagedCopies.map { (src, destDoc) ->
+                FileOperationResult.partial(
+                    sourceUri = src.uri.toString(),
+                    destinationUri = destDoc.uri.toString(),
+                    error = partialError,
+                    destinationUris = allDestUris,
+                    parentDocumentId = parentDocumentId,
+                    copiesOfSurvivingOriginals = survivingOriginals,
+                )
+            }
+        }
+    }
+
+    /** The folder an undo restores into, and whether it had to fall back to the opened folder. */
+    internal data class RestoreFolder(val folder: DocumentFile, val fellBackToRoot: Boolean)
+
+    /**
+     * Resolve the folder identified by [parentDocumentId] — the provider's own document id of
+     * the folder the photo came from — within [rootFolderUri].
+     *
+     * The id is never interpreted as a path: providers such as Downloads (`msf:…`), MTP and the
+     * cloud ones hand out opaque ids, so the id is passed to the provider as it is
+     * (`buildDocumentUriUsingTree`). Nothing is created during a restore. When the folder no
+     * longer exists, the opened folder (tree root) is used and [RestoreFolder.fellBackToRoot]
+     * lets the caller tell the user.
+     */
+    internal fun resolveRestoreFolder(
+        context: Context,
+        rootFolderUri: Uri,
+        parentDocumentId: String?,
+    ): RestoreFolder? {
+        val rootDoc = DocumentFile.fromTreeUri(context, rootFolderUri) ?: return null
+        if (parentDocumentId.isNullOrBlank()) return RestoreFolder(rootDoc, fellBackToRoot = false)
+
+        val treeDocId = try {
+            DocumentsContract.getTreeDocumentId(rootFolderUri)
+        } catch (_: Exception) {
+            null
+        }
+        if (parentDocumentId == treeDocId) return RestoreFolder(rootDoc, fellBackToRoot = false)
+
+        val resolved = try {
+            val subUri = DocumentsContract.buildDocumentUriUsingTree(rootFolderUri, parentDocumentId)
+            DocumentFile.fromTreeUri(context, subUri)?.takeIf { it.exists() && it.isDirectory }
+        } catch (_: Exception) {
+            null
+        }
+        return if (resolved != null) {
+            RestoreFolder(resolved, fellBackToRoot = false)
+        } else {
+            RestoreFolder(rootDoc, fellBackToRoot = true)
         }
     }
 
@@ -671,7 +1013,7 @@ class ImageRepositoryImpl @Inject constructor(
             return CopyStepResult.Failure("Copied file size mismatch")
         }
 
-        return CopyStepResult.Success(destFile.uri.toString())
+        return CopyStepResult.Success(destFile, destFile.uri.toString())
     }
 
     /**

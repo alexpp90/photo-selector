@@ -544,29 +544,96 @@ def _record(photo, action):
     )
 
 
-def test_running_file_operation_shows_busy_and_blocks_further_culls():
-    """A slow cloud upload must not freeze the window: busy state while it runs, no second cull."""
+def test_rapid_culls_queue_in_order_and_update_queue_indicator():
+    """Rapid M, M, M during a slow file operation queues all three actions in FIFO order (U-08)."""
     manager = MagicMock()
     dispatcher = DeferredDispatcher()
     vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
-    a, b = make_candidate("a.jpg"), make_candidate("b.jpg")
-    vm.candidates, vm.current_folder = [a, b], Path("/tmp/test_dir")
-    manager.copy_candidate.return_value = _record(a, CullingActionType.COPY)
+    a, b, c, d = (
+        make_candidate("a.jpg"),
+        make_candidate("b.jpg"),
+        make_candidate("c.jpg"),
+        make_candidate("d.jpg"),
+    )
+    vm.candidates = [a, b, c, d]
+    vm.current_folder = Path("/tmp/test_dir")
+    manager.move_candidate.side_effect = lambda photo, folder, **kwargs: _record(
+        photo, CullingActionType.MOVE
+    )
     bar = ActionBarView(viewmodel=vm)
 
-    vm.cull_copy()
+    # Press M three times rapidly while the worker is still running the first job
+    assert vm.cull_move() is True
+    assert vm.cull_move() is True
+    assert vm.cull_move() is True
 
-    assert vm.is_busy and vm.busy_message == "Copying a.jpg to Selection/…"
-    assert bar.busy_text == "Copying a.jpg to Selection/…"
-    assert not bar.cull_sensitive and not bar.undo_sensitive
-    vm.cull_trash()
-    assert vm.undo() is False
-    assert len(dispatcher.pending) == 1 and not manager.trash_candidate.called
+    # Optimistic UI state already advanced to d.jpg with 3 queued actions and buttons still sensitive
+    assert [p.filename for p in vm.candidates] == ["d.jpg"]
+    assert vm.current_photo is d
+    assert vm.selected_count == 3
+    assert vm.queued_count == 3
+    assert vm.queue_status_label == "3 queued"
+    assert bar.queue_label_text == "3 queued"
+    assert bar.cull_sensitive is True
+    assert bar.undo_sensitive is True
+
+    # Finish each job in FIFO order
+    dispatcher.finish()
+    assert vm.queued_count == 2
+    assert vm.queue_status_label == "2 queued"
 
     dispatcher.finish()
+    assert vm.queued_count == 1
+    assert vm.queue_status_label == "1 queued"
 
-    assert not vm.is_busy and bar.cull_sensitive and bar.busy_text == ""
-    assert vm.copied_count == 1 and vm.current_index == 1
+    dispatcher.finish()
+    assert vm.queued_count == 0
+    assert vm.queue_status_label is None
+    assert not vm.is_busy and bar.busy_text == ""
+    assert [call.args[0].filename for call in manager.move_candidate.call_args_list] == [
+        "a.jpg",
+        "b.jpg",
+        "c.jpg",
+    ]
+    assert len(vm.undo_stack) == 3
+
+
+def test_undo_during_running_job_cancels_queued_or_enqueues_disk_undo():
+    """Ctrl+Z while jobs are queued cancels unstarted queued actions and enqueues disk undo for started ones (U-08)."""
+    manager = MagicMock()
+    dispatcher = DeferredDispatcher()
+    vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
+    a, b, c = make_candidate("a.jpg"), make_candidate("b.jpg"), make_candidate("c.jpg")
+    vm.candidates = [a, b, c]
+    vm.current_folder = Path("/tmp/test_dir")
+    manager.move_candidate.side_effect = lambda photo, folder, **kwargs: _record(
+        photo, CullingActionType.MOVE
+    )
+    manager.undo_culling.return_value = True
+
+    vm.cull_move()  # a.jpg (started in worker)
+    vm.cull_move()  # b.jpg (waiting in queue)
+    assert vm.queued_count == 2
+    assert [p.filename for p in vm.candidates] == ["c.jpg"]
+
+    # First Ctrl+Z cancels b.jpg before it ever touches disk
+    assert vm.undo() is True
+    assert vm.queued_count == 1
+    assert [p.filename for p in vm.candidates] == ["b.jpg", "c.jpg"]
+    assert vm.selected_count == 1
+
+    # Second Ctrl+Z targets a.jpg (currently running on disk), so it queues a disk undo job
+    assert vm.undo() is True
+    assert vm.queued_count == 2
+
+    dispatcher.finish()  # finishes move of a.jpg
+    dispatcher.finish()  # finishes undo of a.jpg
+
+    assert vm.queued_count == 0
+    assert [p.filename for p in vm.candidates] == ["a.jpg", "b.jpg", "c.jpg"]
+    assert vm.selected_count == 0
+    assert manager.move_candidate.call_count == 1
+    assert manager.undo_culling.call_count == 1
 
 
 def test_outcome_applies_to_the_culled_photo_when_the_user_browsed_meanwhile():
@@ -578,12 +645,12 @@ def test_outcome_applies_to_the_culled_photo_when_the_user_browsed_meanwhile():
     manager.move_candidate.return_value = _record(b, CullingActionType.MOVE)
     manager.undo_culling.return_value = True
 
-    vm.cull_move()  # moving b
-    vm.nav_next()  # user looks at c while the upload runs
+    vm.cull_move()  # moving b (optimistically removed, active becomes c)
+    vm.nav_previous()  # user looks at a while the upload runs
     dispatcher.finish()
 
     assert [p.filename for p in vm.candidates] == ["a.jpg", "c.jpg"]
-    assert vm.current_photo is c
+    assert vm.current_photo is a
     assert vm.undo_stack[-1][1] is b
 
     assert vm.undo() is True  # started in the background
@@ -613,19 +680,153 @@ def test_failed_background_undo_is_kept_for_retry():
     assert messages[-1] == "Could not undo trash for a.jpg: Drive offline"
 
 
-def test_outcome_from_a_previous_folder_is_dropped(tmp_path):
+def test_folder_change_completes_queued_jobs_without_dropping(tmp_path):
+    """Changing folders drains/completes queued jobs for the previous folder rather than dropping them (U-08)."""
     manager = MagicMock()
     dispatcher = DeferredDispatcher()
     vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
-    a = make_candidate("a.jpg")
-    vm.candidates, vm.current_folder = [a], Path("/tmp/test_dir")
-    manager.trash_candidate.return_value = _record(a, CullingActionType.TRASH)
+    a, b = make_candidate("a.jpg"), make_candidate("b.jpg")
+    vm.candidates, vm.current_folder = [a, b], Path("/tmp/test_dir")
+    manager.trash_candidate.side_effect = lambda photo: _record(photo, CullingActionType.TRASH)
 
     vm.cull_trash()
+    vm.cull_trash()
     vm.load_directory(tmp_path)
+
+    # Both queued trash jobs still execute to completion on disk
+    dispatcher.finish()
     dispatcher.finish()
 
-    assert vm.undo_stack == [] and vm.trashed_count == 0 and not vm.is_busy
+    assert manager.trash_candidate.call_count == 2
+    assert vm.queued_count == 0 and not vm.is_busy
+    # New folder's workspace remains clean
+    assert vm.candidates == [] and vm.trashed_count == 0
+
+
+def _two_folders(tmp_path):
+    a_dir, b_dir = tmp_path / "a", tmp_path / "b"
+    a_dir.mkdir()
+    b_dir.mkdir()
+    return a_dir, b_dir
+
+
+def test_operation_finishing_after_a_folder_switch_keeps_its_undo_record(tmp_path):
+    """Q-7: a Move/Trash that completes on the worker after the folder changed must stay undoable."""
+    a_dir, b_dir = _two_folders(tmp_path)
+    manager = MagicMock()
+    dispatcher = DeferredDispatcher()
+    vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
+    vm.load_directory(a_dir)
+    photo = CandidatePhoto(primary_path=a_dir / "x.jpg", companion_paths=[])
+    vm.candidates = [photo]
+    manager.trash_candidate.side_effect = lambda p: _record(p, CullingActionType.TRASH)
+
+    vm.cull_trash()
+    vm.load_directory(b_dir)  # the trash job has not run yet
+    dispatcher.finish()
+
+    # The new folder's workspace stays clean: no entry and no photo that belongs to folder A.
+    assert vm.undo_stack == [] and vm.candidates == []
+    vm.load_directory(a_dir)
+
+    assert len(vm.undo_stack) == 1
+    record = vm.undo_stack[0][0]
+    assert record.action_type == CullingActionType.TRASH and record is not None
+    vm.undo()
+    dispatcher.finish()
+    assert manager.undo_culling.call_args.args[0] is record
+
+
+def test_completed_operations_survive_leaving_and_reopening_a_folder(tmp_path):
+    a_dir, b_dir = _two_folders(tmp_path)
+    manager = MagicMock()
+    dispatcher = DeferredDispatcher()
+    vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
+    vm.load_directory(a_dir)
+    photo = CandidatePhoto(primary_path=a_dir / "y.jpg", companion_paths=[])
+    vm.candidates = [photo]
+    manager.move_candidate.side_effect = lambda p, folder, **kw: _record(p, CullingActionType.MOVE)
+    vm.cull_move()
+    dispatcher.finish()
+    assert len(vm.undo_stack) == 1
+
+    vm.load_directory(b_dir)
+    assert vm.undo_stack == []  # Ctrl+Z in folder B must never touch folder A's files
+    vm.load_directory(a_dir)
+
+    assert len(vm.undo_stack) == 1
+
+
+def test_partial_move_finishing_after_a_folder_switch_keeps_its_record(tmp_path):
+    from photo_selector_linux.core.file_ops import FileCullingError
+
+    a_dir, b_dir = _two_folders(tmp_path)
+    manager = MagicMock()
+    dispatcher = DeferredDispatcher()
+    vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
+    vm.load_directory(a_dir)
+    photo = CandidatePhoto(primary_path=a_dir / "z.jpg", companion_paths=[])
+    vm.candidates = [photo]
+    partial = _record(photo, CullingActionType.MOVE)
+    manager.move_candidate.side_effect = FileCullingError("original could not be removed", partial_record=partial)
+
+    vm.cull_move()
+    vm.load_directory(b_dir)
+    dispatcher.finish()
+    assert vm.undo_stack == []
+    vm.load_directory(a_dir)
+
+    assert [entry[0] for entry in vm.undo_stack] == [partial]
+
+
+def test_folder_history_is_bounded(tmp_path):
+    manager = MagicMock()
+    dispatcher = DeferredDispatcher()
+    vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher)
+    manager.trash_candidate.side_effect = lambda p: _record(p, CullingActionType.TRASH)
+    folders = []
+    for i in range(vm.MAX_REMEMBERED_FOLDERS + 3):
+        d = tmp_path / f"f{i}"
+        d.mkdir()
+        folders.append(d)
+        vm.load_directory(d)
+        vm.candidates = [CandidatePhoto(primary_path=d / "p.jpg", companion_paths=[])]
+        vm.cull_trash()
+        dispatcher.finish()
+
+    vm.load_directory(folders[0])  # long forgotten
+    assert vm.undo_stack == []
+    vm.load_directory(folders[-2])  # still remembered
+    assert len(vm.undo_stack) == 1
+
+
+def test_failed_queued_action_rolls_back_and_cancels_dependent_actions_on_same_photo():
+    """If a queued Copy fails, both the Copy and a subsequent queued Trash on the same photo roll back (U-08)."""
+    from photo_selector_linux.core.file_ops import FileCullingError
+
+    manager = MagicMock()
+    dispatcher = DeferredDispatcher()
+    vm = CullingWorkspaceViewModel(file_manager=manager, dispatcher=dispatcher, auto_advance=False)
+    a, b = make_candidate("a.jpg"), make_candidate("b.jpg")
+    vm.candidates, vm.current_folder = [a, b], Path("/tmp/test_dir")
+    manager.copy_candidate.side_effect = FileCullingError("Disk full")
+    messages = []
+    vm.connect("notification", lambda _vm, message: messages.append(message))
+
+    # With auto_advance=False, user queues Copy on a.jpg and then Trash on a.jpg
+    vm.cull_copy()
+    vm.cull_trash()
+    assert vm.queued_count == 2
+    assert [p.filename for p in vm.candidates] == ["b.jpg"]
+
+    # First job (Copy on a.jpg) fails -> rolls back Copy AND cancels dependent Trash on a.jpg
+    dispatcher.finish()
+
+    assert vm.queued_count == 0
+    assert not manager.trash_candidate.called
+    assert [p.filename for p in vm.candidates] == ["a.jpg", "b.jpg"]
+    assert vm.selected_count == 0 and vm.copied_count == 0 and vm.trashed_count == 0
+    assert messages == ["Could not copy a.jpg: Disk full"]
 
 
 def test_file_worker_runs_jobs_off_the_calling_thread_and_delivers_through_idle_add():
@@ -650,3 +851,99 @@ def test_file_worker_runs_jobs_off_the_calling_thread_and_delivers_through_idle_
 
     assert job_threads[0] is not threading.current_thread()
     assert delivered == [("record", None), (None, "offline")]
+
+
+def test_partial_move_is_recorded_for_undo_and_reported_without_losing_the_photo():
+    """D-1: the copy is in Selection/ but the original could not be removed. The failure must
+    leave an undo entry and say so; the photo stays in the queue because it is still on disk."""
+    from photo_selector_linux.core.file_ops import FileCullingError
+
+    photo = make_candidate("a.jpg")
+    record = CullingRecord(
+        photo_id=photo.id,
+        action_type=CullingActionType.MOVE,
+        original_primary_path=photo.primary_path,
+        affected_paths=[(photo.primary_path, Path("/tmp/test_dir/Selection/a.jpg"))],
+        unremoved_sources=[photo.primary_path],
+    )
+    manager = MagicMock()
+    manager.move_candidate.side_effect = FileCullingError("could not remove", partial_record=record)
+    vm = CullingWorkspaceViewModel(file_manager=manager)
+    vm.candidates = [photo, make_candidate("b.jpg")]
+    vm.current_folder = Path("/tmp/test_dir")
+    messages = []
+    vm.connect("notification", lambda _vm, message: messages.append(message))
+
+    vm.cull_move()
+
+    assert [c.filename for c in vm.candidates] == ["a.jpg", "b.jpg"]
+    assert [entry[0] for entry in vm.undo_stack] == [record]
+    assert vm.selected_count == 0
+    assert messages == ["Copied a.jpg to Selection/ — original could not be removed"]
+
+
+# ── B-7: feedback templates of docs/shared/FILE_OPERATIONS.md (finding D-8) ─────────────────────
+
+
+def _vm_with_record(kind: str, pairs):
+    photo = make_candidate("a.jpg", ["a.xmp"])
+    record = CullingRecord(
+        photo_id=photo.id,
+        action_type=CullingActionType.MOVE if kind == "move" else CullingActionType.COPY,
+        original_primary_path=photo.primary_path,
+        affected_paths=pairs,
+    )
+    manager = MagicMock()
+    getattr(manager, f"{kind}_candidate").return_value = record
+    vm = CullingWorkspaceViewModel(file_manager=manager)
+    vm.candidates = [photo, make_candidate("b.jpg")]
+    vm.current_folder = Path("/tmp/test_dir")
+    messages = []
+    vm.connect("notification", lambda _vm, message: messages.append(message))
+    return vm, photo, messages
+
+
+def test_collision_suffixed_move_says_which_name_it_got():
+    sel = Path("/tmp/test_dir/Selection")
+    vm, _photo, messages = _vm_with_record("move", [
+        (Path("/tmp/test_dir/a.jpg"), sel / "a-2.jpg"),
+        (Path("/tmp/test_dir/a.xmp"), sel / "a-2.xmp"),
+    ])
+
+    vm.cull_move()
+
+    assert messages == ["Moved to Selection/ as a-2.jpg (+1 related)"]
+
+
+def test_collision_suffixed_copy_says_which_name_it_got():
+    sel = Path("/tmp/test_dir/Selection")
+    vm, _photo, messages = _vm_with_record("copy", [(Path("/tmp/test_dir/a.jpg"), sel / "a-2.jpg")])
+
+    vm.cull_copy()
+
+    assert messages == ["Copied to Selection/ as a-2.jpg"]
+
+
+def test_transfer_without_collision_keeps_the_plain_message():
+    sel = Path("/tmp/test_dir/Selection")
+    vm, _photo, messages = _vm_with_record("move", [(Path("/tmp/test_dir/a.jpg"), sel / "a.jpg")])
+
+    vm.cull_move()
+
+    assert messages == ["Moved a.jpg to Selection/"]
+
+
+def test_undo_that_had_to_suffix_says_so():
+    sel = Path("/tmp/test_dir/Selection")
+    vm, photo, messages = _vm_with_record("move", [(Path("/tmp/test_dir/a.jpg"), sel / "a.jpg")])
+    vm.cull_move()
+    messages.clear()
+
+    def undo_with_suffix(record, candidate):
+        candidate.primary_path = Path("/tmp/test_dir/a-2.jpg")  # the original name was occupied
+        return True
+
+    vm.file_manager.undo_culling.side_effect = undo_with_suffix
+
+    assert vm.undo() is True
+    assert messages == ["Restored as a-2.jpg (original name was in use)"]

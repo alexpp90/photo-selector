@@ -19,6 +19,11 @@ public enum FileCullingError: Error, LocalizedError, Sendable {
     case copyFailed(source: URL, destination: URL, reason: String)
     case trashFailed(url: URL, reason: String)
     case partialTrashRollbackFailed(url: URL, reason: String, remainingTrashedPairs: [TrashedFilePair])
+    /// A move copied (and size-verified) a member to the destination but could not remove the original.
+    /// The destination copies are kept; `unremovedSources` still exist at their original paths.
+    /// `rollbackFailed` lists members that were moved and could not be put back after a later member
+    /// failed (D-12): they stay in the destination folder and are part of `destinations`.
+    case partialMove(destinations: [URL], unremovedSources: [URL], reason: String, rollbackFailed: [URL])
 
     public var errorDescription: String? {
         switch self {
@@ -34,6 +39,13 @@ public enum FileCullingError: Error, LocalizedError, Sendable {
             return "Failed to move file to trash \(url.lastPathComponent): \(reason)"
         case .partialTrashRollbackFailed(let url, let reason, let remaining):
             return "Failed to move file to trash \(url.lastPathComponent): \(reason) (\(remaining.count) companion file(s) remain in Trash)"
+        case .partialMove(_, let unremoved, let reason, let stranded):
+            if !stranded.isEmpty {
+                let names = stranded.map(\.lastPathComponent).joined(separator: ", ")
+                return "Move interrupted — could not put back: \(names) (\(reason))"
+            }
+            let names = unremoved.map(\.lastPathComponent).joined(separator: ", ")
+            return "Copied to the destination folder — original could not be removed: \(names) (\(reason))"
         }
     }
 }
@@ -105,8 +117,8 @@ public final class FileCullingManager: @unchecked Sendable {
         let primaryFilename = canonicalPrimary.lastPathComponent
         let primaryStem = canonicalPrimary.deletingPathExtension().lastPathComponent
         let stemLower = primaryStem.lowercased()
-        let editPrefix = stemLower + "-edit"
-        let editUnderscore = stemLower + "_edit"
+        // Lightroom edits and Enhanced-NR (Adobe Denoise) derivatives travel with their shot.
+        let derivativePrefixes = ["-edit", "_edit", "-enhanced-nr", "_enhanced-nr"].map { stemLower + $0 }
         let dotXmp = primaryFilename.lowercased() + ".xmp"
 
         var companions = Set<URL>()
@@ -134,8 +146,9 @@ public final class FileCullingManager: @unchecked Sendable {
                 continue
             }
 
-            // 3. Lightroom edits (e.g. DSC0001-Edit.tif, DSC0001-Edit.xmp)
-            if candidateStemLower.hasPrefix(editPrefix) || candidateStemLower.hasPrefix(editUnderscore) {
+            // 3. Lightroom edits and Enhanced-NR derivatives (e.g. DSC0001-Edit.tif, DSC0001-Edit.xmp,
+            //    DSC0001-Enhanced-NR.dng)
+            if derivativePrefixes.contains(where: { candidateStemLower.hasPrefix($0) }) {
                 companions.insert(candidateURL)
                 continue
             }
@@ -249,6 +262,17 @@ public final class FileCullingManager: @unchecked Sendable {
 
     // MARK: - Move to Selection
 
+    /// Marker filename placed inside any Selection folder created or used as a destination.
+    public static let selectionMarkerFilename = DirectoryScanner.selectionMarkerFilename
+
+    /// Writes an empty `.photoselector-selection` marker file inside `selectionDir` if not already present.
+    private func writeSelectionMarkerIfNeeded(in selectionDir: URL) {
+        let markerURL = selectionDir.appendingPathComponent(Self.selectionMarkerFilename)
+        if !fileManager.fileExists(atPath: markerURL.path) {
+            try? Data().write(to: markerURL, options: .atomic)
+        }
+    }
+
     /// Moves the primary photo and all associated companion files to `<rootURL>/Selection/`.
     /// Never overwrites existing files: if any bundle member collides in `Selection/`, the entire
     /// bundle receives a shared numeric suffix (`-2`, `-3`, …).
@@ -274,6 +298,7 @@ public final class FileCullingManager: @unchecked Sendable {
                 throw FileCullingError.directoryCreationFailed(selectionDir, error.localizedDescription)
             }
         }
+        writeSelectionMarkerIfNeeded(in: selectionDir)
 
         let targets = findCompanionFiles(for: photoURL)
         let primaryStem = photoURL.deletingPathExtension().lastPathComponent
@@ -285,6 +310,9 @@ public final class FileCullingManager: @unchecked Sendable {
 
         var movedURLs: [URL] = []
         var movedPairs: [(source: URL, destination: URL)] = []
+        // Members whose verified copy is at the destination while the original could not be removed.
+        var unremovedPairs: [(source: URL, destination: URL)] = []
+        var firstUnremovedReason: String?
 
         for item in resolvedPlan {
             // Guard against self-move: if target already resides at destination,
@@ -299,11 +327,35 @@ public final class FileCullingManager: @unchecked Sendable {
                 movedURLs.append(item.destination)
                 movedPairs.append((source: item.source, destination: item.destination))
             } catch {
-                // Roll back all previously moved companion files in this transaction
+                // A cross-volume move that copied the file but could not remove the original
+                // leaves a verified copy. That copy is never deleted to force a rollback
+                // (docs/shared/FILE_OPERATIONS.md §4): keep it and report a partial result.
+                if hasVerifiedCopyWithSurvivingSource(source: item.source, destination: item.destination) {
+                    movedURLs.append(item.destination)
+                    unremovedPairs.append((source: item.source, destination: item.destination))
+                    firstUnremovedReason = firstUnremovedReason ?? error.localizedDescription
+                    continue
+                }
+                // Roll back all previously moved companion files in this transaction. A member that
+                // cannot be put back stays in the destination folder; it is reported, never dropped.
+                var stranded: [URL] = []
                 for pair in movedPairs.reversed() {
                     if fileManager.fileExists(atPath: pair.destination.path) {
-                        try? fileManager.moveItem(at: pair.destination, to: pair.source)
+                        do {
+                            try fileManager.moveItem(at: pair.destination, to: pair.source)
+                        } catch {
+                            stranded.append(pair.destination)
+                        }
                     }
+                }
+                if !stranded.isEmpty || !unremovedPairs.isEmpty {
+                    let keep = Set((stranded + unremovedPairs.map(\.destination)).map(\.path))
+                    throw FileCullingError.partialMove(
+                        destinations: movedURLs.filter { keep.contains($0.path) },
+                        unremovedSources: unremovedPairs.map(\.source),
+                        reason: error.localizedDescription,
+                        rollbackFailed: stranded.reversed()
+                    )
                 }
                 throw FileCullingError.moveFailed(
                     source: item.source,
@@ -313,7 +365,26 @@ public final class FileCullingManager: @unchecked Sendable {
             }
         }
 
+        if !unremovedPairs.isEmpty {
+            throw FileCullingError.partialMove(
+                destinations: movedURLs,
+                unremovedSources: unremovedPairs.map(\.source),
+                reason: firstUnremovedReason ?? "the original could not be removed",
+                rollbackFailed: []
+            )
+        }
         return movedURLs
+    }
+
+    /// True when `destination` (a name that did not exist before this move) holds a complete copy of
+    /// `source` — same non-zero byte size — and `source` is still there.
+    private func hasVerifiedCopyWithSurvivingSource(source: URL, destination: URL) -> Bool {
+        guard fileManager.fileExists(atPath: source.path),
+              fileManager.fileExists(atPath: destination.path),
+              let sourceSize = (try? fileManager.attributesOfItem(atPath: source.path))?[.size] as? NSNumber,
+              let destinationSize = (try? fileManager.attributesOfItem(atPath: destination.path))?[.size] as? NSNumber
+        else { return false }
+        return sourceSize.intValue > 0 && sourceSize == destinationSize
     }
 
     // MARK: - Copy to Selection
@@ -343,6 +414,7 @@ public final class FileCullingManager: @unchecked Sendable {
                 throw FileCullingError.directoryCreationFailed(selectionDir, error.localizedDescription)
             }
         }
+        writeSelectionMarkerIfNeeded(in: selectionDir)
 
         let targets = findCompanionFiles(for: photoURL)
         let primaryStem = photoURL.deletingPathExtension().lastPathComponent

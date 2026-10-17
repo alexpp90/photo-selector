@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
+import com.photoselectortoolbox.data.model.CompanionFile
 import com.photoselectortoolbox.data.model.ImageDimensions
 import com.photoselectortoolbox.data.model.ImageItem
 import com.photoselectortoolbox.domain.format.ImageFormats
@@ -53,7 +54,29 @@ class LocalImageSourceImpl @Inject constructor(
     companion object {
         private const val TAG = "LocalImageSource"
 
-        private val EXCLUDED_FOLDER_NAMES = setOf("selection", "selected", "phototok_selection", "phototok_leftswipe")
+        const val SELECTION_MARKER_FILE_NAME = ".photoselector-selection"
+        private val EXCLUDED_FOLDER_NAMES = setOf("selection", "selected", "final", "phototok_selection", "phototok_leftswipe")
+
+        /**
+         * Determine whether a directory should be skipped during recursive traversal (`U-32`).
+         *
+         * The root directory opened by the user ([isRootDirectory] = true) is never skipped
+         * so a user can open `Selection/` directly for a second-pass cull. Any nested child
+         * directory ([isRootDirectory] = false) is skipped when it contains
+         * [SELECTION_MARKER_FILE_NAME] or matches [EXCLUDED_FOLDER_NAMES] / [customExcludedNames].
+         */
+        internal fun shouldSkipDirectory(
+            dirName: String,
+            isRootDirectory: Boolean,
+            hasMarkerFile: Boolean,
+            customExcludedNames: Set<String> = emptySet(),
+        ): Boolean {
+            if (isRootDirectory) return false
+            if (hasMarkerFile) return true
+            val lower = dirName.lowercase()
+            if (lower in EXCLUDED_FOLDER_NAMES) return true
+            return customExcludedNames.any { it.equals(dirName, ignoreCase = true) }
+        }
 
         /**
          * How many images to gather before the very first emission.
@@ -249,7 +272,11 @@ class LocalImageSourceImpl @Inject constructor(
         while (queue.isNotEmpty()) {
             coroutineContext.ensureActive()
             val parentId = queue.removeFirst()
+            val isRootDir = parentId == startDocumentId
             val cursor = queryChildren(treeUri, parentId) ?: continue
+            val directoryEntries = mutableListOf<RawDirectoryEntry>()
+            val childDirectories = mutableListOf<Pair<String, String>>()
+            var hasMarkerFile = false
 
             cursor.use { c ->
                 val idIndex = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
@@ -269,20 +296,21 @@ class LocalImageSourceImpl @Inject constructor(
                     val name = c.getStringOrNull(nameIndex) ?: continue
                     val mimeType = c.getStringOrNull(mimeIndex)
 
+                    if (name == SELECTION_MARKER_FILE_NAME) {
+                        hasMarkerFile = true
+                        continue
+                    }
+
                     if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        if (name.lowercase() in EXCLUDED_FOLDER_NAMES) {
-                            Log.d(TAG, "Skipping excluded folder: $name")
-                            continue
-                        }
-                        if (seenDirectories.add(documentId)) queue.addLast(documentId)
+                        childDirectories.add(documentId to name)
                         continue
                     }
 
                     if (name.startsWith(".")) continue
-                    if (!ImageFormats.isSupported(name)) continue
+                    if (!ImageFormats.isCompanionOrSupported(name)) continue
 
-                    onImage(
-                        ImageItem(
+                    directoryEntries.add(
+                        RawDirectoryEntry(
                             uri = DocumentsContract
                                 .buildDocumentUriUsingTree(treeUri, documentId)
                                 .toString(),
@@ -294,15 +322,37 @@ class LocalImageSourceImpl @Inject constructor(
                                 0L
                             },
                             mimeType = mimeType,
-                            // Deliberately unresolved: reading a header here is
-                            // an extra stream open per photograph, which is the
-                            // difference between a folder opening in a second
-                            // and in a minute. See resolveDimensions().
-                            imageWidth = 0,
-                            imageHeight = 0,
                         )
                     )
                 }
+            }
+
+            if (shouldSkipDirectory(
+                    dirName = parentId.substringAfterLast('/'),
+                    isRootDirectory = isRootDir,
+                    hasMarkerFile = hasMarkerFile,
+                )
+            ) {
+                Log.d(TAG, "Skipping selection directory with marker file: $parentId")
+                continue
+            }
+
+            for ((childDocId, childDirName) in childDirectories) {
+                if (shouldSkipDirectory(
+                        dirName = childDirName,
+                        isRootDirectory = false,
+                        hasMarkerFile = false,
+                    )
+                ) {
+                    Log.d(TAG, "Skipping excluded folder: $childDirName")
+                    continue
+                }
+                if (seenDirectories.add(childDocId)) queue.addLast(childDocId)
+            }
+
+            for (item in groupCompanionsInDirectory(directoryEntries, parentId)) {
+                coroutineContext.ensureActive()
+                onImage(item)
             }
         }
     }
@@ -329,4 +379,101 @@ class LocalImageSourceImpl @Inject constructor(
 
     private fun Cursor.getLongOrZero(index: Int): Long =
         if (isNull(index)) 0L else getLong(index)
+}
+
+/**
+ * Unprocessed file entry read from a single SAF directory cursor before
+ * companion grouping.
+ */
+internal data class RawDirectoryEntry(
+    val uri: String,
+    val fileName: String,
+    val fileSize: Long = 0L,
+    val lastModified: Long = 0L,
+    val mimeType: String? = null,
+)
+
+/**
+ * Groups files from a single directory listing ([parentDocumentId]) by their
+ * canonical shot stem (`IMG_0001.CR3`, `IMG_0001.JPG`, `IMG_0001.CR3.xmp`,
+ * `IMG_0001-Edit.tif` → one [ImageItem]).
+ *
+ * - Standalone `.xmp` files with no matching supported image in the same
+ *   directory are ignored.
+ * - When both a processed image (JPEG/HEIC/PNG/TIFF) and a RAW exist for the
+ *   same shot stem, the processed non-`-Edit` image is selected as the primary
+ *   [ImageItem] so the UI decodes and displays it rapidly, while the RAW twin,
+ *   `.xmp` sidecars, and `-Edit` derivatives are attached in [ImageItem.companions].
+ */
+internal fun groupCompanionsInDirectory(
+    entries: List<RawDirectoryEntry>,
+    parentDocumentId: String?,
+): List<ImageItem> {
+    if (entries.isEmpty()) return emptyList()
+
+    val byStem = LinkedHashMap<String, MutableList<RawDirectoryEntry>>()
+    for (entry in entries) {
+        if (!ImageFormats.isCompanionOrSupported(entry.fileName)) continue
+        val stem = ImageFormats.shotStemOf(entry.fileName)
+        if (stem.isEmpty()) continue
+        byStem.getOrPut(stem) { mutableListOf() }.add(entry)
+    }
+
+    val result = ArrayList<ImageItem>(byStem.size)
+    for (group in byStem.values) {
+        val supportedImages = group.filter { ImageFormats.isSupported(it.fileName) }
+        if (supportedImages.isEmpty()) {
+            // Orphan .xmp sidecar(s) with no matching photo in this directory.
+            continue
+        }
+
+        val primary = supportedImages.minWith(
+            compareBy<RawDirectoryEntry> { primaryPriorityRank(it.fileName) }
+                .thenBy { it.fileName.lowercase() }
+        )
+
+        val companions = group
+            .filter { it !== primary }
+            .sortedBy { it.fileName.lowercase() }
+            .map {
+                CompanionFile(
+                    uri = it.uri,
+                    fileName = it.fileName,
+                    fileSize = it.fileSize,
+                    lastModified = it.lastModified,
+                    mimeType = it.mimeType,
+                )
+            }
+
+        result.add(
+            ImageItem(
+                uri = primary.uri,
+                fileName = primary.fileName,
+                fileSize = primary.fileSize,
+                lastModified = primary.lastModified,
+                mimeType = primary.mimeType,
+                // Deliberately unresolved: reading a header here is
+                // an extra stream open per photograph, which is the
+                // difference between a folder opening in a second
+                // and in a minute. See resolveDimensions().
+                imageWidth = 0,
+                imageHeight = 0,
+                companions = companions,
+                parentDocumentId = parentDocumentId,
+            )
+        )
+    }
+    return result
+}
+
+private fun primaryPriorityRank(fileName: String): Int {
+    val isRaw = ImageFormats.isRaw(fileName)
+    val isEdit = ImageFormats.isEditDerivative(fileName)
+    return when {
+        !isRaw && !isEdit && ImageFormats.isJpeg(fileName) -> 0
+        !isRaw && !isEdit -> 1
+        !isRaw && isEdit -> 2
+        isRaw && !isEdit -> 3
+        else -> 4
+    }
 }
