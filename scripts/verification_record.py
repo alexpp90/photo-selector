@@ -246,7 +246,8 @@ def merge_gates(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     gates = list(merged.values())
     ran = {g["group"] for g in gates if g["status"] != "SKIP"}
     return [g for g in gates
-            if not (g["status"] == "SKIP" and not g["unrunnable"] and g["group"] in ran)]
+            if not (g["status"] == "SKIP" and not g["unrunnable"] and g["group"] in ran
+                    and g["detail"].startswith(OUT_OF_SCOPE))]
 
 
 def group_status(gates: List[Dict[str, Any]]) -> str:
@@ -393,14 +394,21 @@ def toolchains(root: Path) -> Dict[str, str]:
 
 
 def android_devices() -> List[Dict[str, Any]]:
-    """Attached Android devices: model and OS version only - never the serial."""
+    """Attached Android devices: model and OS version only - never the serial.
+
+    When ANDROID_SERIAL names the device the tests ran on (run_tests.sh sets it), only that
+    device is reported; other attached devices took no part in the run.
+    """
     listing = run(["adb", "devices"], timeout=20) if shutil.which("adb") else None
+    under_test = os.environ.get("ANDROID_SERIAL", "").strip()
     devices = []
     for line in (listing or "").splitlines()[1:]:
         fields = line.split()
         if len(fields) < 2 or fields[1] != "device":
             continue
         serial = fields[0]
+        if under_test and serial != under_test:
+            continue
 
         def prop(key: str) -> Optional[str]:
             return run(["adb", "-s", serial, "shell", "getprop", key], timeout=15)
@@ -519,7 +527,7 @@ def render_block(records: List[Dict[str, Any]]) -> str:
             details = "<br>".join(_gate_cell(g) for g in group)
             if key == "android" and not any("instrumented" in g["name"] for g in group) \
                     and groups[key] != "not in scope":
-                details += "<br>⊘ instrumented tests (not requested: needs `--android-device` or `--all`)"
+                details += "<br>⊘ instrumented tests (not requested: run on demand with `--android-device`)"
         lines.append(f"| {label} | {GROUP_ICON[groups[key]]} | {details} |")
 
     tools = latest.get("toolchains") or {}
