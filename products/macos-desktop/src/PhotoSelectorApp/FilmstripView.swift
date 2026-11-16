@@ -25,8 +25,12 @@ public struct FilmstripView: View {
     public var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
+                let window = FilmstripWindow.make(photos: photos, currentIndex: currentIndex, comparisonIndices: comparisonIndices)
                 LazyHStack(spacing: 8) {
-                    ForEach(FilmstripTiles.make(photos: photos, currentIndex: currentIndex, comparisonIndices: comparisonIndices)) { tile in
+                    if window.hiddenBefore > 0 {
+                        Color.clear.frame(width: Double(window.hiddenBefore) * FilmstripWindow.hiddenTileWidth, height: 64)
+                    }
+                    ForEach(window.tiles) { tile in
                         FilmstripThumbnailTile(
                             photo: tile.photo,
                             isSelected: tile.isSelected,
@@ -34,6 +38,9 @@ public struct FilmstripView: View {
                             onTap: { onSelectPhoto(tile.index) }
                         )
                         .id(tile.photo.id)
+                    }
+                    if window.hiddenAfter > 0 {
+                        Color.clear.frame(width: Double(window.hiddenAfter) * FilmstripWindow.hiddenTileWidth, height: 64)
                     }
                 }
                 .padding(.horizontal, 16)

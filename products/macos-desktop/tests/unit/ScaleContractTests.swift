@@ -304,6 +304,18 @@ struct ScaleContractTests {
                 "100 filmstrip renders: \(small) photos \(tSmall * 1000) ms, \(top) photos \(tTop * 1000) ms, ratio \(ratio) > \(limit)")
     }
 
+    @Test("REQ-MAC-PERF.03: the filmstrip window holds at most 2 x radius + 1 tiles and accounts for every hidden photo")
+    func filmstripWindowIsBounded() {
+        let photos = (0..<10_000).map { PhotoItem(url: URL(fileURLWithPath: "/tmp/w/IMG_\($0).jpg")) }
+        for current in [0, 1, 4_000, 9_999] {
+            let window = FilmstripWindow.make(photos: photos, currentIndex: current, comparisonIndices: [current])
+            #expect(window.tiles.count <= 2 * FilmstripWindow.radius + 1)
+            #expect(window.tiles.count + window.hiddenBefore + window.hiddenAfter == photos.count)
+            #expect(window.tiles.contains { $0.index == current && $0.isSelected })
+        }
+        #expect(FilmstripWindow.make(photos: [], currentIndex: 0, comparisonIndices: []).tiles.isEmpty)
+    }
+
     // Scale: pr
     @Test("REQ-MAC-PERF.01 REQ-MAC-CULL.01: opening a folder keeps the first photo flat and the full list linear (Scale: pr)")
     func openingAFolderGrowsLinearly() async throws {

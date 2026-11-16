@@ -36,3 +36,34 @@ public enum FilmstripTiles {
         FilmstripTileList(photos: photos, currentIndex: currentIndex, comparisonIndices: comparisonIndices)
     }
 }
+
+/// The filmstrip never realises more than a window of tiles around the photo on screen: a strip
+/// that gave SwiftUI all 10,000 tiles to lay out and scroll to kept the main thread busy for
+/// minutes at the contract size (found by `ui_smoke_test.sh --contract-size`, F-LJ-054). The photos
+/// outside the window are represented by blank space of their width, so the scroll bar and
+/// positions keep their meaning.
+public struct FilmstripWindow {
+    /// Tiles on each side of the current photo.
+    public static let radius = 150
+    /// Width of one hidden photo: the 64 pt tile plus the 8 pt spacing (an estimate; real tiles are 36 to 144 pt).
+    public static let hiddenTileWidth: Double = 72
+
+    public let tiles: [FilmstripTile]
+    public let hiddenBefore: Int
+    public let hiddenAfter: Int
+
+    public static func make(
+        photos: [PhotoItem], currentIndex: Int, comparisonIndices: [Int], radius: Int = radius
+    ) -> FilmstripWindow {
+        guard !photos.isEmpty else { return FilmstripWindow(tiles: [], hiddenBefore: 0, hiddenAfter: 0) }
+        let centre = min(max(currentIndex, 0), photos.count - 1)
+        let lower = max(0, centre - radius)
+        let upper = min(photos.count - 1, centre + radius)
+        let tiles = (lower...upper).map { index in
+            FilmstripTile(
+                index: index, photo: photos[index], isSelected: index == currentIndex,
+                isInComparison: comparisonIndices.contains(index))
+        }
+        return FilmstripWindow(tiles: tiles, hiddenBefore: lower, hiddenAfter: photos.count - 1 - upper)
+    }
+}
