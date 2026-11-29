@@ -104,7 +104,7 @@ appId: com.phototok.lab
 # A folder with RAW + JPEG pairs asks how to treat them (REQ-TOK-FEATURE.11) in a dialog window
 # over the feed, so viewer.photo is not in the hierarchy until it is answered (2026-10-17: J-TOK-05
 # never got past this flow). Link the pairs: J-TOK-05 keeps a pair. Matched by its text for the
-# same reason as above ("Link both"; the title's "+" is a regex operator).
+# same reason as above ("Swipe both", "Link both" before 2026-11-29; the title's "+" is a regex operator).
 - extendedWaitUntil:
     visible:
       id: "viewer.photo"
@@ -113,10 +113,10 @@ appId: com.phototok.lab
 - runFlow:
     when:
       visible:
-        text: "Link both|Beide verknüpfen|Show both, linked|Link actions across both"
+        text: "Swipe both|Beide wischen|Link both|Beide verknüpfen|Show both, linked|Link actions across both"
     commands:
       - tapOn:
-          text: "Link both|Beide verknüpfen|Show both, linked|Link actions across both"
+          text: "Swipe both|Beide wischen|Link both|Beide verknüpfen|Show both, linked|Link actions across both"
 - extendedWaitUntil:
     visible:
       id: "viewer.photo"

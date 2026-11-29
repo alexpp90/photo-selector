@@ -71,14 +71,53 @@ object RelatedFiles {
             byShot.getOrPut(shotKey(image)) { mutableListOf() }.add(image)
         }
         return byShot.values.map { group ->
-            if (group.size == 1) {
-                group[0]
-            } else {
-                group.firstOrNull { PhotoExtensions.isJpeg(it.fileName) }
-                    ?: group.firstOrNull { !PhotoExtensions.isRaw(it.fileName) }
-                    ?: group[0]
+            if (group.size == 1) group[0] else group.minBy { cardRank(it) }
+        }
+    }
+
+    /** What one discovery batch does to a [FileTypeFilter.ONE_PER_SHOT] feed ([mergeBatchOnePerShot]). */
+    data class OnePerShotMerge(
+        /** The feed's cards after the batch, before the new cards are appended: a card may have been swapped. */
+        val shown: List<ImageItem>,
+        /** The batch's cards for shots the feed did not show yet, collapsed to one per shot. */
+        val fresh: List<ImageItem>,
+    )
+
+    /**
+     * Merge a progressive-discovery batch into a feed that already shows one card per shot.
+     * Collapsing each batch on its own split a pair whose two files landed in different
+     * batches: the JPEG became a card with the RAW + JPEG pill, and the RAW came later as a
+     * card of its own (maintainer report, 2026-11-29). Here a batch file whose shot already has a
+     * card joins that card instead; when it is the better card (a JPEG for a RAW shown so far)
+     * it replaces the card in place, except the card at [keepUri], which the user is looking at
+     * and which must not change under them.
+     */
+    fun mergeBatchOnePerShot(shown: List<ImageItem>, batch: List<ImageItem>, keepUri: String?): OnePerShotMerge {
+        val collapsed = collapseOnePerShot(batch)
+        if (shown.isEmpty() || collapsed.isEmpty()) return OnePerShotMerge(shown, collapsed)
+        val cardIndexByShot = HashMap<Pair<String?, String>, Int>(shown.size * 2)
+        shown.forEachIndexed { index, image -> cardIndexByShot.putIfAbsent(shotKey(image), index) }
+        var cards: MutableList<ImageItem>? = null
+        val fresh = ArrayList<ImageItem>(collapsed.size)
+        for (candidate in collapsed) {
+            val index = cardIndexByShot[shotKey(candidate)]
+            if (index == null) {
+                fresh.add(candidate)
+                continue
+            }
+            val current = (cards ?: shown)[index]
+            if (current.uri != keepUri && cardRank(candidate) < cardRank(current)) {
+                (cards ?: shown.toMutableList().also { cards = it })[index] = candidate
             }
         }
+        return OnePerShotMerge(cards ?: shown, fresh)
+    }
+
+    /** The card a shot shows: its JPEG (instant decode), else another processed file, else the RAW. */
+    private fun cardRank(image: ImageItem): Int = when {
+        PhotoExtensions.isJpeg(image.fileName) -> 0
+        !PhotoExtensions.isRaw(image.fileName) -> 1
+        else -> 2
     }
 
     /**
@@ -172,4 +211,3 @@ object RelatedFiles {
     private fun stemOf(fileName: String): String =
         fileName.substringBeforeLast('.').lowercase()
 }
-

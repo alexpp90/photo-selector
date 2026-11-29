@@ -202,9 +202,9 @@ class PhoneModeScreenDialogTest {
 
         composeTestRule.onAllNodesWithTag("raw_jpeg_suggestion_dialog").onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithText(str(R.string.dialog_title_raw_jpeg)).onFirst().assertIsDisplayed()
-        composeTestRule.onAllNodesWithText(str(R.string.action_merge_pairs)).onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(str(R.string.action_one_card)).onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithTag("one_per_shot_button").onFirst().assertIsDisplayed()
-        composeTestRule.onAllNodesWithText(str(R.string.action_link_both)).onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(str(R.string.action_swipe_both)).onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithText(str(R.string.action_dont_change)).onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithTag("apply_both_button").onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithTag("filter_raw_button").onFirst().assertIsDisplayed()

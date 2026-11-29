@@ -65,10 +65,20 @@ object ProModePolicy {
      */
     fun effective(stored: SourceSettings, kind: SourceKind, proMode: Boolean): SourceSettings =
         if (proMode) {
-            stored
+            stored.copy(moveRelatedFiles = effectiveMoveRelatedFiles(stored.moveRelatedFiles, stored.fileTypeFilter))
         } else {
             casualSourceSettings(kind).copy(directDeleteConfirmEnabled = stored.directDeleteConfirmEnabled)
         }
+
+    /**
+     * Whether a swipe also acts on the twin files of the shot ("Swipe both files"). "One card"
+     * ([FileTypeFilter.ONE_PER_SHOT]) shows a pair as one card, so a swipe on it always takes both
+     * files: with the switch off, a delete took only the JPEG and the hidden RAW came back later
+     * as a card of its own (maintainer report, 2026-11-29). The stored choice is kept and acts
+     * again under every other filter.
+     */
+    fun effectiveMoveRelatedFiles(stored: Boolean, filter: FileTypeFilter): Boolean =
+        stored || filter == FileTypeFilter.ONE_PER_SHOT
 
     fun effectiveSelectionFolderName(stored: String, proMode: Boolean): String =
         if (proMode) stored else CASUAL_SELECTION_FOLDER_NAME

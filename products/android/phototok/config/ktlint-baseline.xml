@@ -11,13 +11,6 @@
     </file>
     <file name="src/com/phototok/data/repository/SettingsRepository.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="438" column="33" source="standard:multiline-if-else" />
-        <error line="439" column="18" source="standard:multiline-if-else" />
-        <error line="697" column="30" source="standard:multiline-if-else" />
-        <error line="698" column="18" source="standard:multiline-if-else" />
-        <error line="952" column="36" source="standard:multiline-if-else" />
-        <error line="953" column="18" source="standard:multiline-if-else" />
-        <error line="1137" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/com/phototok/data/source/ImageSource.kt">
         <error line="125" column="21" source="standard:multiline-if-else" />
@@ -46,9 +39,6 @@
     </file>
     <file name="src/com/phototok/domain/PhotoTypes.kt">
         <error line="118" column="1" source="standard:no-consecutive-blank-lines" />
-    </file>
-    <file name="src/com/phototok/domain/RelatedFiles.kt">
-        <error line="176" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/com/phototok/ui/components/BottomNavBar.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -192,7 +182,6 @@
     </file>
     <file name="src/com/phototok/ui/settings/SettingsItem.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="6" column="1" source="standard:no-unused-imports" />
     </file>
     <file name="src/com/phototok/ui/settings/SettingsScreen.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -413,8 +402,6 @@
         <error line="73" column="5" source="standard:spacing-between-declarations-with-comments" />
         <error line="115" column="29" source="standard:multiline-if-else" />
         <error line="116" column="22" source="standard:multiline-if-else" />
-        <error line="2761" column="22" source="standard:wrapping" />
-        <error line="2762" column="63" source="standard:wrapping" />
     </file>
     <file name="tests/unit/com/phototok/viewmodel/SelectionViewerViewModelTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />

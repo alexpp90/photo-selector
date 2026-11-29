@@ -459,10 +459,17 @@ internal class FeedDiscoveryHolder(
         }
         publishedUris += fresh.map { it.uri }
 
-        val freshFiltered = PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
+        val onePerShot = config.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT
+        val freshFiltered = if (onePerShot) fresh else PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
         // Computed from the state the write replaces: a rollback or a swipe may have changed the
         // lists since the read above, and publishedUris stops a dropped photo from coming back.
         _uiState.update { s ->
+            // One card per shot across batches: a RAW whose JPEG is already a card joins it.
+            val shotMerge = if (onePerShot) {
+                RelatedFiles.mergeBatchOnePerShot(s.images, freshFiltered, keepUri = s.images.getOrNull(s.currentIndex)?.uri)
+            } else {
+                null
+            }
             val allCombined = s.allImages + fresh
             // Only a shuffled feed deals unseen photos first; no other order reads the seen set, and
             // fingerprinting the whole feed for each 250-photo batch is quadratic.
@@ -472,8 +479,8 @@ internal class FeedDiscoveryHolder(
                 emptySet()
             }
             val merged = PhoneFeedOrdering.appendBatch(
-                current = s.images,
-                fresh = freshFiltered,
+                current = shotMerge?.shown ?: s.images,
+                fresh = shotMerge?.fresh ?: freshFiltered,
                 mode = config.feedOrder,
                 reorder = newestFirstReorderAllowed && !userHasNavigated,
                 currentIndex = s.currentIndex,

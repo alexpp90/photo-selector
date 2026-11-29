@@ -3,7 +3,10 @@ package com.phototok.ui.settings
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -16,6 +19,7 @@ import com.phototok.R
 import com.phototok.data.model.PhoneSettings
 import com.phototok.data.repository.ImageRepository
 import com.phototok.data.repository.SettingsRepository
+import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.UiText
 import com.phototok.ui.theme.PhotoTokTheme
 import com.phototok.viewmodel.SettingsViewModel
@@ -58,11 +62,11 @@ class SettingsProModeTest {
     /** Rows only Pro mode shows. */
     private val proOnly = listOf(
         "selection_folder", "raw_jpeg_folders", "selection_location",
-        "source_type", "feed_order", "camera_info", "link_raw_jpeg", "format_filter", "swipe_right", "swipe_left",
+        "source_type", "feed_order", "camera_info", "format_filter", "link_raw_jpeg", "swipe_right", "swipe_left",
     )
 
-    private fun host(pro: Boolean) {
-        every { settingsRepository.phoneSettings } returns MutableStateFlow(PhoneSettings(proMode = pro))
+    private fun host(pro: Boolean, phone: PhoneSettings = PhoneSettings(proMode = pro)) {
+        every { settingsRepository.phoneSettings } returns MutableStateFlow(phone)
         every { settingsRepository.selectionFolderName } returns MutableStateFlow("Selection")
         every { settingsRepository.sortingEnabled } returns MutableStateFlow(false)
         every { settingsRepository.phoneCollectionUri } returns MutableStateFlow<String?>(null)
@@ -137,5 +141,38 @@ class SettingsProModeTest {
         rule.waitForIdle()
         assertEquals(0, count("pro_mode_help_dialog"))
         assertTrue(RuntimeEnvironment.getApplication().getString(R.string.cd_pro_mode_help).isNotBlank())
+    }
+
+    /** The "Swipe both files" switch (the row's toggleable node). */
+    private fun swipeBothSwitch() = rule.onNode(
+        hasAnyAncestor(hasTestTag("settings_row_link_raw_jpeg")) and
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState),
+    )
+
+    @Test
+    fun oneCard_locksSwipeBothFilesOn_andSaysWhy() {
+        host(
+            pro = true,
+            phone = PhoneSettings(proMode = true, fileTypeFilter = FileTypeFilter.ONE_PER_SHOT, moveRelatedFiles = false),
+        )
+        val show = rule.onNodeWithTag("settings_row_format_filter").fetchSemanticsNode().boundsInRoot
+        val link = rule.onNodeWithTag("settings_row_link_raw_jpeg").fetchSemanticsNode().boundsInRoot
+        assertTrue("Show sits directly above the switch it locks", show.bottom <= link.top)
+        swipeBothSwitch()
+            .assertIsOn()
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On, set by One card"))
+    }
+
+    @Test
+    fun bothFiles_letsTheStoredSwitchDecide() {
+        host(
+            pro = true,
+            phone = PhoneSettings(proMode = true, fileTypeFilter = FileTypeFilter.ALL, moveRelatedFiles = false),
+        )
+        swipeBothSwitch()
+            .assertIsOff()
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
     }
 }
