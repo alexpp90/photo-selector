@@ -669,6 +669,27 @@ class PhoneModeViewModelTest {
     }
 
     @Test
+    @Requirement("REQ-TOK-FEATURE.11")
+    fun `one card per shot holds when a pair's RAW arrives in a later batch`() = runTest {
+        // Maintainer report 2026-11-29: a card with the RAW + JPEG pill, then its RAW as a card of its own.
+        phoneSettingsFlow.value = PhoneSettings(fileTypeFilter = com.phototok.domain.FileTypeFilter.ONE_PER_SHOT)
+        val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
+        every { imageRepository.discoverImages(any()) } returns discovery
+        val viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+
+        val first = listOf(image("IMG_1.JPG", 20), image("IMG_2.JPG", 10))
+        discovery.emit(first)
+        advanceUntilIdle()
+        discovery.emit(first + listOf(image("IMG_1.ARW", 20), image("IMG_2.ARW", 10), image("IMG_3.ARW", 5)))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf("IMG_1.JPG", "IMG_2.JPG", "IMG_3.ARW"), state.images.map { it.fileName })
+        assertEquals("every file is known for linked swipes", 5, state.allImages.size)
+    }
+
+    @Test
     fun `before any swipe a newer later batch moves the newest photo to index 0`() = runTest {
         val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
         every { imageRepository.discoverImages(any()) } returns discovery
@@ -2758,8 +2779,11 @@ class PhoneModeViewModelTest {
             imageRepository.moveImageDetailed(Uri.parse("content://photos/c.jpg"), any(), any(), "Keepers")
         }
         coVerify(exactly = 0) { imageRepository.copyImageDetailed(any(), any(), any(), PhotoFolders.SELECTION) }
-        assertEquals("the snackbar names the folder", UiText.of(R.string.snackbar_moved, UiText.raw("Keepers")),
-            viewModel.uiState.value.lastActionFeedback?.message)
+        assertEquals(
+            "the snackbar names the folder",
+            UiText.of(R.string.snackbar_moved, UiText.raw("Keepers")),
+            viewModel.uiState.value.lastActionFeedback?.message,
+        )
     }
 
     @Test

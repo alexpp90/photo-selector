@@ -1,5 +1,6 @@
 package com.phototok.domain
 
+import com.photoselector.core.Requirement
 import com.photoselector.core.storage.SourceKind
 import com.phototok.R
 import com.phototok.data.model.SourceSettings
@@ -260,5 +261,20 @@ class ProModePolicyTest {
     fun `confirm delete never decides the mode`() {
         val perKind = allKinds.associateWith { SourceSettings.defaultFor(it).copy(directDeleteConfirmEnabled = false) }
         assertFalse(ProModePolicy.shouldStartInPro(stored(perKind = perKind)))
+    }
+
+    @Test
+    @Requirement("REQ-TOK-FEATURE.11")
+    fun `one card always swipes both files, every other view follows the stored switch`() {
+        assertTrue(ProModePolicy.effectiveMoveRelatedFiles(false, FileTypeFilter.ONE_PER_SHOT))
+        for (filter in listOf(FileTypeFilter.ALL, FileTypeFilter.RAW, FileTypeFilter.JPG)) {
+            assertFalse("$filter", ProModePolicy.effectiveMoveRelatedFiles(false, filter))
+            assertTrue("$filter", ProModePolicy.effectiveMoveRelatedFiles(true, filter))
+        }
+        val stored = SourceSettings.defaultFor(SourceKind.REMOVABLE)
+            .copy(fileTypeFilter = FileTypeFilter.ONE_PER_SHOT, moveRelatedFiles = false)
+        assertTrue(ProModePolicy.effective(stored, SourceKind.REMOVABLE, proMode = true).moveRelatedFiles)
+        val both = stored.copy(fileTypeFilter = FileTypeFilter.ALL)
+        assertFalse("the stored choice acts again", ProModePolicy.effective(both, SourceKind.REMOVABLE, proMode = true).moveRelatedFiles)
     }
 }

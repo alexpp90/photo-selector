@@ -307,4 +307,95 @@ class RelatedFilesTest {
         println("SCALE rawCompanionUris N=${small.size}: ${tSmall / 1_000_000} ms, 4N=${large.size}: ${tLarge / 1_000_000} ms, ratio=$ratio")
         assertTrue("4N took ${"%.1f".format(ratio)}x N, limit ${ScaleConditions.maxRatio}", ratio <= ScaleConditions.maxRatio)
     }
+
+    // ── One card per shot across discovery batches (maintainer report 2026-11-29) ──
+
+    /** The merge as discovery calls it: every shot of [shown] was published by an earlier batch. */
+    private fun merge(shown: List<ImageItem>, batch: List<ImageItem>, keepUri: String?) =
+        RelatedFiles.mergeBatchOnePerShot(shown, batch, keepUri, shown.map(RelatedFiles::shotKey).toSet())
+
+    @Test
+    @Requirement("REQ-TOK-FEATURE.11")
+    fun `a RAW in a later batch joins the JPEG card it pairs with`() {
+        val jpg = img("IMG_1.JPG")
+        val shown = listOf(jpg, img("IMG_2.JPG"))
+
+        val merge = merge(shown, listOf(img("IMG_1.ARW"), img("IMG_3.ARW")), keepUri = null)
+
+        assertEquals(shown, merge.shown)
+        assertEquals(listOf("IMG_3.ARW"), merge.fresh.map { it.fileName })
+    }
+
+    @Test
+    fun `a JPEG in a later batch replaces the RAW card of its shot in place`() {
+        val shown = listOf(img("IMG_1.ARW"), img("IMG_2.JPG"))
+
+        val merge = merge(shown, listOf(img("img_1.jpg")), keepUri = "content://photos/IMG_2.JPG")
+
+        assertEquals(listOf("img_1.jpg", "IMG_2.JPG"), merge.shown.map { it.fileName })
+        assertTrue(merge.fresh.isEmpty())
+    }
+
+    @Test
+    fun `the card the user is looking at is never swapped under them`() {
+        val raw = img("IMG_1.ARW")
+
+        val merge = merge(listOf(raw), listOf(img("IMG_1.JPG")), keepUri = raw.uri)
+
+        assertEquals(listOf(raw), merge.shown)
+        assertTrue("the JPEG still joins the shot, no second card", merge.fresh.isEmpty())
+    }
+
+    @Test
+    fun `a same-named file in another folder is another shot and gets its own card`() {
+        fun inDir(name: String, dir: String) = img(name).copy(uri = "content://photos/$dir/$name", parentUri = "content://photos/$dir")
+        val shown = listOf(inDir("DSC_1.JPG", "a"))
+
+        val merge = merge(shown, listOf(inDir("DSC_1.ARW", "b"), inDir("DSC_1.ARW", "a")), keepUri = null)
+
+        assertEquals(shown, merge.shown)
+        assertEquals(listOf("content://photos/b/DSC_1.ARW"), merge.fresh.map { it.uri })
+    }
+
+    @Test
+    fun `a batch of pairs on an empty feed collapses within itself`() {
+        val merge = merge(emptyList(), listOf(img("IMG_1.ARW"), img("IMG_1.JPG")), keepUri = null)
+
+        assertEquals(listOf("IMG_1.JPG"), merge.fresh.map { it.fileName })
+    }
+
+    @Test
+    fun `a twin whose card was deleted gets a card of its own`() {
+        val gone = img("IMG_1.JPG")
+        val shown = listOf(img("IMG_2.JPG"))
+
+        val merge = RelatedFiles.mergeBatchOnePerShot(
+            shown,
+            listOf(img("IMG_1.ARW")),
+            keepUri = null,
+            shotsSeenBefore = setOf(RelatedFiles.shotKey(gone), RelatedFiles.shotKey(shown[0])),
+        )
+
+        assertEquals(shown, merge.shown)
+        assertEquals(listOf("IMG_1.ARW"), merge.fresh.map { it.fileName })
+    }
+
+    @Test
+    @Requirement("REQ-TOK-ARCH.24")
+    fun `a batch of new shots never reads the feed, so discovery stays linear`() {
+        val shown = (1..1000).map { img("IMG_$it.JPG") }
+        var keysAsked = 0
+        val batch = listOf(img("NEW_1.ARW"), img("NEW_1.JPG"))
+
+        val merge = RelatedFiles.mergeBatchOnePerShot(
+            shown,
+            batch,
+            keepUri = null,
+            shotsSeenBefore = setOf(RelatedFiles.shotKey(shown[0])),
+            keyOf = { keysAsked++; RelatedFiles.shotKey(it) },
+        )
+
+        assertEquals(listOf("NEW_1.JPG"), merge.fresh.map { it.fileName })
+        assertTrue("asked only for the batch's card, not the feed's 1000 ($keysAsked)", keysAsked <= batch.size)
+    }
 }

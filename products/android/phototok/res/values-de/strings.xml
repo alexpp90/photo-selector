@@ -4,6 +4,7 @@
     <string name="app_name">Jackpix</string>
 
     <!-- Gesprochene Beschriftungen (TalkBack) und Tooltips -->
+    <string name="cd_state_set_by_one_card">An, durch Eine Karte</string>
     <string name="cd_logo_camera_info">Jackpix-Logo, blendet Kamera-Info ein oder aus</string>
     <string name="cd_camera_info">Kamera-Info ein- oder ausblenden</string>
     <string name="cd_help_show">Hilfe anzeigen</string>
@@ -73,8 +74,8 @@
     <string name="action_show_new">Neue zeigen</string>
     <string name="action_stay">Bleiben</string>
     <string name="action_got_it">Verstanden</string>
-    <string name="action_merge_pairs">Paare bündeln</string>
-    <string name="action_link_both">Beide verknüpfen</string>
+    <string name="action_one_card">Eine Karte</string>
+    <string name="action_swipe_both">Beide wischen</string>
     <string name="action_dont_change">Nicht ändern</string>
     <string name="action_raw">RAW</string>
     <string name="action_jpeg">JPEG</string>
@@ -155,7 +156,7 @@
         <item quantity="other">%1$d neue Fotos</item>
     </plurals>
     <string name="dialog_title_raw_jpeg">RAW + JPEG-Paare</string>
-    <string name="dialog_body_merge_pairs">Wischen betrifft beide Dateien</string>
+    <string name="dialog_body_one_card">Wischen betrifft beide Dateien</string>
 
     <!-- Erste-Schritte-Hinweise -->
     <string name="hint_title_swipe_right_favourite">Rechts wischen: Favorit</string>
@@ -169,7 +170,7 @@
     <string name="hint_title_double_tap_zoom">Doppeltippen setzt zurück</string>
     <string name="hint_title_revert">Rückgängig stellt zuletzt Gelöschtes her</string>
     <string name="hint_title_raw_jpeg_pairs">RAW + JPEG-Paare</string>
-    <string name="hint_body_raw_jpeg_pairs">Verknüpfen oder ein Format zeigen.</string>
+    <string name="hint_body_raw_jpeg_pairs">Eine Karte oder ein Format zeigen.</string>
     <string name="hint_title_filter_raw">Nur RAW</string>
     <string name="hint_title_filter_jpeg">Nur JPEG</string>
     <string name="hint_title_filter_active">Filter aktiv</string>
@@ -206,11 +207,11 @@
     <string name="snackbar_not_deleted">%1$d nicht gelöscht</string>
     <string name="snackbar_action_retry">Erneut</string>
     <string name="snackbar_action_undo">Rückgängig</string>
-    <string name="snackbar_pairs_merged">Paare gebündelt</string>
+    <string name="snackbar_one_card">Eine Karte pro Foto</string>
     <string name="snackbar_filter_raw">Nur RAW</string>
     <string name="snackbar_filter_jpeg">Nur JPEG</string>
     <string name="snackbar_filter_all">Alle Fotos</string>
-    <string name="snackbar_linked">RAW + JPEG verknüpft</string>
+    <string name="snackbar_swipe_both">Wischen gilt für beide</string>
     <string name="snackbar_milestone_freed">%1$s frei</string>
     <string name="snackbar_milestone_reviewed">%1$d angesehen</string>
     <string name="snackbar_selection_none">Noch keine Auswahl</string>
@@ -247,7 +248,7 @@
     <string name="setting_summary_none">Keiner</string>
     <string name="setting_title_reload">Ordner neu laden</string>
     <string name="setting_title_selection_folder">Auswahlordner</string>
-    <string name="setting_title_raw_jpeg_folders">RAW- / JPEG-Ordner</string>
+    <string name="setting_title_raw_jpeg_folders">RAW- / JPEG-Unterordner</string>
     <string name="setting_title_selection_location">Auswahl-Speicherort</string>
     <string name="setting_summary_custom">Eigener</string>
     <string name="setting_summary_in_source_folder">Unterordner %1$s im Quellordner</string>
@@ -264,8 +265,8 @@
     <string name="setting_summary_deletes_unasked">Löscht ohne Nachfrage</string>
     <string name="setting_title_camera_info">Kamera-Info</string>
     <string name="setting_title_milestones">Meilensteine</string>
-    <string name="setting_title_link_raw_jpeg">RAW + JPEG verknüpfen</string>
-    <string name="setting_title_format_filter">Formatfilter</string>
+    <string name="setting_title_swipe_both_files">Beide Dateien wischen</string>
+    <string name="setting_title_show_formats">Anzeigen</string>
     <string name="setting_title_swipe_right">Rechts wischen</string>
     <string name="setting_title_swipe_left">Links wischen</string>
     <string name="setting_title_left_folder">Ordner für Links-Wischen</string>
@@ -284,8 +285,8 @@
     <string name="chip_by_filename">Nach Dateiname</string>
     <string name="chip_shuffle">Zufällig</string>
     <string name="chip_by_orientation">Nach Format</string>
-    <string name="chip_pairs_merged">Paare gebündelt</string>
-    <string name="chip_both">Beide</string>
+    <string name="chip_one_card">Eine Karte</string>
+    <string name="chip_both">Beide Dateien</string>
     <string name="chip_raw_only">Nur RAW</string>
     <string name="chip_jpeg_only">Nur JPEG</string>
     <string name="chip_copy">Kopieren</string>

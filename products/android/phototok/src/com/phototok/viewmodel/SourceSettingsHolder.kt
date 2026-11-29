@@ -336,7 +336,7 @@ internal class SourceSettingsHolder(
 
     /**
      * The source kind whose settings a choice made over the feed belongs to: the open folder's, so
-     * "Link RAW + JPEG" on an SD card acts on the card (it always wrote the phone's settings, JP-UI-1).
+     * "Swipe both files" on an SD card acts on the card (it always wrote the phone's settings, JP-UI-1).
      * A cloud folder follows the phone's settings and has no Settings tab of its own
      * (`SettingsViewModel.showSourceKind`), so its choices go to the phone's.
      */
@@ -364,7 +364,7 @@ internal class SourceSettingsHolder(
         _uiState.showFeedback(
             UiText.of(
                 when (filter) {
-                    FileTypeFilter.ONE_PER_SHOT -> R.string.snackbar_pairs_merged
+                    FileTypeFilter.ONE_PER_SHOT -> R.string.snackbar_one_card
                     FileTypeFilter.RAW -> R.string.snackbar_filter_raw
                     FileTypeFilter.JPG -> R.string.snackbar_filter_jpeg
                     FileTypeFilter.ALL -> R.string.snackbar_filter_all
@@ -401,6 +401,6 @@ internal class SourceSettingsHolder(
                 settingsRepository.setSourceMoveRelatedFiles(kind, true)
             }
         }
-        _uiState.showFeedback(UiText.of(R.string.snackbar_linked))
+        _uiState.showFeedback(UiText.of(R.string.snackbar_swipe_both))
     }
 }
