@@ -36,8 +36,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -769,6 +771,41 @@ class PhoneModeViewModelTest {
 
         assertEquals(1, viewModel.uiState.value.currentIndex)
         assertEquals(viewed, viewModel.uiState.value.images[1].fileName)
+    }
+
+    @Test
+    fun `a reopened folder keeps the photo on screen when discovery ends after a swipe`() = runTest {
+        // 2026-11-29 (Galaxy S25 Ultra, newest-first RAW + JPEG folder): a reopened folder whose
+        // enumeration was still running when the user swiped jumped to another photo once it ended.
+        // Batches after the swipe are appended; the final newest-first sort reorders the feed, and
+        // the resume branch kept the index instead of the photo.
+        coEvery { settingsRepository.getFolderScanInfo("content://tree/photos") } returns FolderScanInfo(
+            maxLastModified = 100L,
+            fileCount = 9,
+            lastViewedUri = image("b1_2.jpg", 2).uri,
+            lastViewedIndex = 1,
+        )
+        val discovery = Channel<List<ImageItem>>(Channel.UNLIMITED)
+        every { imageRepository.discoverImages(any()) } returns discovery.consumeAsFlow()
+        val viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+
+        discovery.send((1..3).map { image("b1_$it.jpg", it.toLong()) })
+        advanceUntilIdle()
+        viewModel.navigateToImage(2) // the user takes over
+        val viewed = viewModel.uiState.value.images[2].uri
+
+        // Newer photos in a later batch: appended after the swipe, sorted to the top at the end.
+        discovery.send((1..3).map { image("b1_$it.jpg", it.toLong()) } + (4..9).map { image("b2_$it.jpg", it.toLong()) })
+        advanceUntilIdle()
+        assertEquals(viewed, viewModel.uiState.value.images[viewModel.uiState.value.currentIndex].uri)
+
+        discovery.close()
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertFalse(state.isDiscovering)
+        assertEquals("b2_9.jpg", state.images.first().fileName) // the feed is sorted again
+        assertEquals("the photo on screen stays", viewed, state.images[state.currentIndex].uri)
     }
 
     @Test
