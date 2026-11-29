@@ -19,6 +19,7 @@ import com.phototok.domain.FolderScanLogic
 import com.phototok.domain.PhoneFeedOrdering
 import com.phototok.domain.PhotoFolders
 import com.phototok.domain.RelatedFiles
+import com.phototok.domain.ShotKey
 import com.phototok.domain.SurpriseMe
 import com.phototok.domain.UiText
 import kotlin.math.abs
@@ -102,6 +103,14 @@ internal class FeedDiscoveryHolder(
      */
     private val publishedUris = mutableSetOf<String>()
 
+    /**
+     * The shot of every published file, by URI, and the set of those shots: each batch merges into a
+     * One card feed by them in time linear in the batch ([RelatedFiles.mergeBatchOnePerShot]).
+     * Cleared with [publishedUris].
+     */
+    private val shotByUri = HashMap<String, ShotKey>()
+    private val publishedShots = HashSet<ShotKey>()
+
     /** URIs whose dimensions have been read, so batch restarts do no double I/O. */
     private val dimensionsResolved = mutableSetOf<String>()
 
@@ -133,6 +142,8 @@ internal class FeedDiscoveryHolder(
         discoveryJob?.cancel()
         dimensionsJob?.cancel()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         _uiState.update {
             it.copy(
@@ -175,6 +186,8 @@ internal class FeedDiscoveryHolder(
         dimensionsJob?.cancel()
         host.cancelSystemIndex()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         _uiState.update {
             it.copy(emptyFolderMessage = null, missingGrantPrompt = false, feedStatsBaseline = it.cullingStats, showSessionStats = false)
@@ -272,6 +285,8 @@ internal class FeedDiscoveryHolder(
         jumpToLatest: Boolean = false,
     ) {
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         userHasNavigated = false
         _uiState.update { it.copy(surpriseMe = false) } // every open and Reload starts newest first
@@ -458,15 +473,32 @@ internal class FeedDiscoveryHolder(
             return
         }
         publishedUris += fresh.map { it.uri }
-
         val onePerShot = config.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT
+        // The batch's shots that earlier batches already published: only those can join a card.
+        val shotsSeenBefore = HashSet<ShotKey>()
+        val batchShots = ArrayList<ShotKey>(fresh.size)
+        for (image in fresh) {
+            val key = RelatedFiles.shotKey(image)
+            shotByUri[image.uri] = key
+            if (key in publishedShots) shotsSeenBefore.add(key)
+            batchShots.add(key)
+        }
+        publishedShots.addAll(batchShots)
+        val keyOf: (ImageItem) -> ShotKey = { shotByUri[it.uri] ?: RelatedFiles.shotKey(it) }
+
         val freshFiltered = if (onePerShot) fresh else PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
         // Computed from the state the write replaces: a rollback or a swipe may have changed the
         // lists since the read above, and publishedUris stops a dropped photo from coming back.
         _uiState.update { s ->
             // One card per shot across batches: a RAW whose JPEG is already a card joins it.
             val shotMerge = if (onePerShot) {
-                RelatedFiles.mergeBatchOnePerShot(s.images, freshFiltered, keepUri = s.images.getOrNull(s.currentIndex)?.uri)
+                RelatedFiles.mergeBatchOnePerShot(
+                    shown = s.images,
+                    batch = freshFiltered,
+                    keepUri = s.images.getOrNull(s.currentIndex)?.uri,
+                    shotsSeenBefore = shotsSeenBefore,
+                    keyOf = keyOf,
+                )
             } else {
                 null
             }
@@ -494,7 +526,6 @@ internal class FeedDiscoveryHolder(
                 isLoading = false,
             )
         }
-
         if (isFirstBatch) host.checkGestureTutorial()
         host.maybeShowRawJpegSuggestion()
         host.maybeShowFilterMismatchHint()
@@ -694,6 +725,8 @@ internal class FeedDiscoveryHolder(
         dimensionsJob?.cancel()
         host.cancelSystemIndex()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         loadedExifCache.clear()
 
@@ -810,6 +843,8 @@ internal class FeedDiscoveryHolder(
         dimensionsJob?.cancel()
         host.cancelSystemIndex()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         _uiState.update {
             it.copy(

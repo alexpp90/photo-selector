@@ -7,6 +7,9 @@ import com.phototok.data.model.ImageItem
  * IMG_001.JPG and IMG_001.ARW. Pure logic so it is independent of the user's
  * file-type filter and easily unit-tested.
  */
+/** One photographic shot: parent folder and lower-case stem ([RelatedFiles.shotKey]). */
+typealias ShotKey = Pair<String?, String>
+
 object RelatedFiles {
 
     /**
@@ -90,26 +93,40 @@ object RelatedFiles {
      * card of its own (maintainer report, 2026-11-29). Here a batch file whose shot already has a
      * card joins that card instead; when it is the better card (a JPEG for a RAW shown so far)
      * it replaces the card in place, except the card at [keepUri], which the user is looking at
-     * and which must not change under them.
+     * and which must not change under them. A shot whose card is gone (deleted) gets a new one.
+     *
+     * Linear in the batch (REQ-TOK-ARCH.24): the feed is read only when the batch has a file of a
+     * shot in [shotsSeenBefore] (the shots of every file published before this batch), and then in
+     * one pass that asks [keyOf] for each card, so the caller can hand in keys it already holds.
+     * Rebuilding a shot index of the whole feed for every batch made discovery of 10,000 photos
+     * superlinear (FeedScaleTest, ratio 7.3 against 3.4).
      */
-    fun mergeBatchOnePerShot(shown: List<ImageItem>, batch: List<ImageItem>, keepUri: String?): OnePerShotMerge {
+    fun mergeBatchOnePerShot(
+        shown: List<ImageItem>,
+        batch: List<ImageItem>,
+        keepUri: String?,
+        shotsSeenBefore: Set<ShotKey>,
+        keyOf: (ImageItem) -> ShotKey = ::shotKey,
+    ): OnePerShotMerge {
         val collapsed = collapseOnePerShot(batch)
-        if (shown.isEmpty() || collapsed.isEmpty()) return OnePerShotMerge(shown, collapsed)
-        val cardIndexByShot = HashMap<Pair<String?, String>, Int>(shown.size * 2)
-        shown.forEachIndexed { index, image -> cardIndexByShot.putIfAbsent(shotKey(image), index) }
-        var cards: MutableList<ImageItem>? = null
-        val fresh = ArrayList<ImageItem>(collapsed.size)
+        if (shown.isEmpty() || collapsed.isEmpty() || shotsSeenBefore.isEmpty()) return OnePerShotMerge(shown, collapsed)
+        val joining = HashMap<ShotKey, ImageItem>()
         for (candidate in collapsed) {
-            val index = cardIndexByShot[shotKey(candidate)]
-            if (index == null) {
-                fresh.add(candidate)
-                continue
-            }
-            val current = (cards ?: shown)[index]
-            if (current.uri != keepUri && cardRank(candidate) < cardRank(current)) {
+            val key = keyOf(candidate)
+            if (key in shotsSeenBefore) joining[key] = candidate
+        }
+        if (joining.isEmpty()) return OnePerShotMerge(shown, collapsed)
+        var cards: MutableList<ImageItem>? = null
+        val joined = HashSet<ShotKey>()
+        shown.forEachIndexed { index, card ->
+            val key = keyOf(card)
+            val candidate = joining[key] ?: return@forEachIndexed
+            if (!joined.add(key)) return@forEachIndexed
+            if (card.uri != keepUri && cardRank(candidate) < cardRank(card)) {
                 (cards ?: shown.toMutableList().also { cards = it })[index] = candidate
             }
         }
+        val fresh = if (joined.isEmpty()) collapsed else collapsed.filter { keyOf(it) !in joined }
         return OnePerShotMerge(cards ?: shown, fresh)
     }
 
@@ -205,8 +222,7 @@ object RelatedFiles {
     }
 
     /** One photographic shot: same parent folder and same case-insensitive stem. */
-    private fun shotKey(image: ImageItem): Pair<String?, String> =
-        image.parentUri to stemOf(image.fileName)
+    fun shotKey(image: ImageItem): ShotKey = image.parentUri to stemOf(image.fileName)
 
     private fun stemOf(fileName: String): String =
         fileName.substringBeforeLast('.').lowercase()
