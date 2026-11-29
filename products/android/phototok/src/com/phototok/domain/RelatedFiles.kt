@@ -109,12 +109,7 @@ object RelatedFiles {
         keyOf: (ImageItem) -> ShotKey = ::shotKey,
     ): OnePerShotMerge {
         val collapsed = collapseOnePerShot(batch)
-        if (shown.isEmpty() || collapsed.isEmpty() || shotsSeenBefore.isEmpty()) return OnePerShotMerge(shown, collapsed)
-        val joining = HashMap<ShotKey, ImageItem>()
-        for (candidate in collapsed) {
-            val key = keyOf(candidate)
-            if (key in shotsSeenBefore) joining[key] = candidate
-        }
+        val joining = if (shown.isEmpty()) emptyMap() else joiningShots(collapsed, shotsSeenBefore, keyOf)
         if (joining.isEmpty()) return OnePerShotMerge(shown, collapsed)
         var cards: MutableList<ImageItem>? = null
         val joined = HashSet<ShotKey>()
@@ -128,6 +123,21 @@ object RelatedFiles {
         }
         val fresh = if (joined.isEmpty()) collapsed else collapsed.filter { keyOf(it) !in joined }
         return OnePerShotMerge(cards ?: shown, fresh)
+    }
+
+    /** The batch's cards whose shot [shotsSeenBefore] holds, by shot: the ones that may join a card. */
+    private fun joiningShots(
+        collapsed: List<ImageItem>,
+        shotsSeenBefore: Set<ShotKey>,
+        keyOf: (ImageItem) -> ShotKey,
+    ): Map<ShotKey, ImageItem> {
+        if (shotsSeenBefore.isEmpty()) return emptyMap()
+        val joining = HashMap<ShotKey, ImageItem>()
+        for (candidate in collapsed) {
+            val key = keyOf(candidate)
+            if (key in shotsSeenBefore) joining[key] = candidate
+        }
+        return joining
     }
 
     /** The card a shot shows: its JPEG (instant decode), else another processed file, else the RAW. */

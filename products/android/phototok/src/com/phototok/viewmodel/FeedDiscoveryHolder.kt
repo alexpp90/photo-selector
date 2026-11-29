@@ -198,12 +198,16 @@ internal class FeedDiscoveryHolder(
         val isCloud = kind == SourceKind.CLOUD_OTHER
         // Until this kind's settings arrive, no destination of the previous source applies.
         _uiState.update {
-            if (it.sourceKind == kind) it else it.copy(
-                collectionFolderUri = null,
-                collectionFolderName = "",
-                leftSwipeFolderUri = null,
-                leftSwipeFolderName = "",
-            )
+            if (it.sourceKind == kind) {
+                it
+            } else {
+                it.copy(
+                    collectionFolderUri = null,
+                    collectionFolderName = "",
+                    leftSwipeFolderUri = null,
+                    leftSwipeFolderName = "",
+                )
+            }
         }
         host.observeSourceSettingsForKind(kind)
 
@@ -474,34 +478,13 @@ internal class FeedDiscoveryHolder(
         }
         publishedUris += fresh.map { it.uri }
         val onePerShot = config.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT
-        // The batch's shots that earlier batches already published: only those can join a card.
-        val shotsSeenBefore = HashSet<ShotKey>()
-        val batchShots = ArrayList<ShotKey>(fresh.size)
-        for (image in fresh) {
-            val key = RelatedFiles.shotKey(image)
-            shotByUri[image.uri] = key
-            if (key in publishedShots) shotsSeenBefore.add(key)
-            batchShots.add(key)
-        }
-        publishedShots.addAll(batchShots)
-        val keyOf: (ImageItem) -> ShotKey = { shotByUri[it.uri] ?: RelatedFiles.shotKey(it) }
-
+        val shotsSeenBefore = recordShots(fresh)
         val freshFiltered = if (onePerShot) fresh else PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
         // Computed from the state the write replaces: a rollback or a swipe may have changed the
         // lists since the read above, and publishedUris stops a dropped photo from coming back.
         _uiState.update { s ->
             // One card per shot across batches: a RAW whose JPEG is already a card joins it.
-            val shotMerge = if (onePerShot) {
-                RelatedFiles.mergeBatchOnePerShot(
-                    shown = s.images,
-                    batch = freshFiltered,
-                    keepUri = s.images.getOrNull(s.currentIndex)?.uri,
-                    shotsSeenBefore = shotsSeenBefore,
-                    keyOf = keyOf,
-                )
-            } else {
-                null
-            }
+            val shotMerge = if (onePerShot) mergeOnePerShot(s, freshFiltered, shotsSeenBefore) else null
             val allCombined = s.allImages + fresh
             // Only a shuffled feed deals unseen photos first; no other order reads the seen set, and
             // fingerprinting the whole feed for each 250-photo batch is quadratic.
@@ -532,6 +515,35 @@ internal class FeedDiscoveryHolder(
         loadExifForCurrent()
         loadDimensionsAsynchronously()
     }
+
+    /**
+     * Record the shot of every file of a batch and return the batch's shots that earlier batches
+     * already published: only those can join a card of a One card feed. Linear in the batch.
+     */
+    private fun recordShots(fresh: List<ImageItem>): Set<ShotKey> {
+        val seenBefore = HashSet<ShotKey>()
+        val batchShots = ArrayList<ShotKey>(fresh.size)
+        for (image in fresh) {
+            val key = RelatedFiles.shotKey(image)
+            shotByUri[image.uri] = key
+            if (key in publishedShots) seenBefore.add(key)
+            batchShots.add(key)
+        }
+        publishedShots.addAll(batchShots)
+        return seenBefore
+    }
+
+    private fun mergeOnePerShot(
+        state: PhoneModeUiState,
+        batch: List<ImageItem>,
+        shotsSeenBefore: Set<ShotKey>,
+    ): RelatedFiles.OnePerShotMerge = RelatedFiles.mergeBatchOnePerShot(
+        shown = state.images,
+        batch = batch,
+        keepUri = state.images.getOrNull(state.currentIndex)?.uri,
+        shotsSeenBefore = shotsSeenBefore,
+        keyOf = { shotByUri[it.uri] ?: RelatedFiles.shotKey(it) },
+    )
 
     /**
      * The index to show after a batch landed: keep the photo being chased by URI, else
