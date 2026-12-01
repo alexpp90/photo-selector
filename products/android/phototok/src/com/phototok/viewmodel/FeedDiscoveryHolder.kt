@@ -289,8 +289,10 @@ internal class FeedDiscoveryHolder(
             // If not randomized, sort cumulative list according to active feedOrder to guarantee whole folder order,
             // while preserving current item or targetUriToKeep.
             val current = _uiState.value
-            val uriToPreserve = targetUriToKeep
-                ?: current.images.getOrNull(current.currentIndex)?.uri
+            // Once the user has swiped, the photo on screen is the one to keep: the resume target
+            // only matters until then.
+            val viewedUri = current.images.getOrNull(current.currentIndex)?.uri
+            val uriToPreserve = if (userHasNavigated) viewedUri ?: targetUriToKeep else targetUriToKeep ?: viewedUri
             val filtered = PhoneFeedOrdering.filterByType(current.allImages, config.fileTypeFilter)
             val seenUris = if (unseenFirstOrdering) {
                 seenRepository.filterSeenUris(filtered, folderUri.toString())
@@ -337,7 +339,10 @@ internal class FeedDiscoveryHolder(
                     lastViewedIndex = previousScanInfo.lastViewedIndex,
                 )
                 newIndex = if (userHasNavigated) {
-                    resolveFeedIndex(current.currentIndex, sorted.images.size, uriToPreserve, sorted.images)
+                    // Batches after the swipe were appended; this sort reorders the feed, so the
+                    // index the user was on now holds another photo. Follow the photo (2026-11-29).
+                    sorted.images.indexOfFirst { it.uri == uriToPreserve }.takeIf { it >= 0 }
+                        ?: current.currentIndex.coerceIn(0, sorted.images.size - 1)
                 } else {
                     resumeIdx
                 }

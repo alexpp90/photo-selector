@@ -90,7 +90,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -421,92 +420,46 @@ fun PhoneModeScreen(
                 onNavigate = selectionViewModel::navigateTo,
                 onClose = selectionViewModel::close,
             )
-        } else if (isLandscape && isViewing) {
-            // ── Landscape viewer with side panels ───────────────────────────
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(androidx.compose.ui.graphics.Color.Black)
-            ) {
-                // Left Side Panel: Navigation
-                LandscapeLeftPanel(
-                    selectionName = selectionPlaceName,
-                    canRevert = uiState.canRevert,
-                    helpOpen = guideUp,
-                    anchors = guideAnchors,
-                    cameraInfoEnabled = uiState.proMode,
-                    onToggleExif = { viewModel.toggleExifOverlay() },
-                    onSources = { viewModel.goBackToLanding() },
-                    onSelection = openSelectionViewer,
-                    onShare = shareCurrentPhoto,
-                    onRevert = { viewModel.revertDelete() },
-                    onHelp = { viewModel.showControlsGuide() },
-                )
-
-                // Center Panel: Image Viewer
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clipToBounds()
-                ) {
-                    PhoneModeViewer(
-                        images = uiState.images,
-                        currentIndex = uiState.currentIndex,
-                        portraitSectionStart = uiState.portraitSectionStart,
-                        onNavigate = viewModel::navigateToImage,
-                        onAddToCollection = viewModel::addToCollection,
-                        onRequestDelete = performDeleteSwipe,
-                        leftSwipeAction = uiState.leftSwipeAction,
-                        leftSwipeFolderName = uiState.leftSwipeFolderName,
-                        collectionAction = uiState.collectionAction,
-                        swipeRightVerb = uiState.swipeRightVerb,
-                        collectionFolderName = uiState.collectionLabel,
-                        showExifOverlay = false,
-                        showPageCounter = false,
-                        topBadgesSuppressed = guideUp,
-                        isDiscovering = uiState.isDiscovering,
-                        isCloudSource = uiState.sourceKind == SourceKind.CLOUD_OTHER,
-                        rawCompanionUris = rawCompanionUris,
-                        favourites = uiState.favourites,
-                        onCardDwelled = viewModel::onCardDwelled,
-                        onShareCurrentPhoto = {
-                            viewModel.buildCurrentShareIntent()?.let { context.startActivity(it) }
-                        },
-                        onOpenWithCurrentPhoto = {
-                            viewModel.buildCurrentOpenWithIntent()?.let { context.startActivity(it) }
-                        },
-                        onToggleFavourite = viewModel::toggleCurrentFavourite,
-                        onOpenFavourites = openFavourites,
-                        onCopyToSelection = viewModel::copyCurrentToSelection,
-                        // A cloud provider cannot move; the ViewModel would copy instead.
-                        onMoveToSelection = if (uiState.isCloudSource) null else viewModel::moveCurrentToSelection,
-                        onFirstRunHint = viewModel::maybeShowFirstRunHint,
-                        onFileDetailsOpened = viewModel::loadDimensionsOfCurrent,
-                        collectionReady = collectionReady,
+        } else if (isViewing) {
+            // ── Feed viewer: portrait, or landscape between the side panels ─
+            // One movable viewer for both layouts: a rotation keeps its pager and the photo on
+            // screen instead of building a new pager from the ViewModel's index.
+            FeedViewerHost(
+                landscape = isLandscape,
+                leftPanel = {
+                    LandscapeLeftPanel(
+                        selectionName = selectionPlaceName,
+                        canRevert = uiState.canRevert,
+                        helpOpen = guideUp,
+                        anchors = guideAnchors,
+                        cameraInfoEnabled = uiState.proMode,
+                        onToggleExif = { viewModel.toggleExifOverlay() },
+                        onSources = { viewModel.goBackToLanding() },
+                        onSelection = openSelectionViewer,
+                        onShare = shareCurrentPhoto,
+                        onRevert = { viewModel.revertDelete() },
+                        onHelp = { viewModel.showControlsGuide() },
                     )
-                }
-
-                // Right Side Panel: Settings, EXIF and Page Counter
-                LandscapeRightPanel(
-                    exifOn = uiState.showExifOverlay,
-                    guideOpen = guideUp,
-                    anchors = guideAnchors,
-                    cameraInfoEnabled = uiState.proMode,
-                    currentImage = uiState.images.getOrNull(uiState.currentIndex),
-                    pageIndex = uiState.currentIndex,
-                    total = uiState.images.size,
-                    isDiscovering = uiState.isDiscovering,
-                    onReload = { viewModel.reloadSourceFolder() },
-                    onInfo = { viewModel.toggleExifOverlay() },
-                    onSettings = { showSettingsSheet = true },
-                    surpriseMe = uiState.surpriseMeShown,
-                    onSurpriseMe = viewModel::toggleSurpriseMe,
-                )
-            }
-        } else {
-            // ── Portrait: viewer / loading / landing ────────────────────────
-            if (isViewing) {
+                },
+                rightPanel = {
+                    // Settings, EXIF and page counter
+                    LandscapeRightPanel(
+                        exifOn = uiState.showExifOverlay,
+                        guideOpen = guideUp,
+                        anchors = guideAnchors,
+                        cameraInfoEnabled = uiState.proMode,
+                        currentImage = uiState.images.getOrNull(uiState.currentIndex),
+                        pageIndex = uiState.currentIndex,
+                        total = uiState.images.size,
+                        isDiscovering = uiState.isDiscovering,
+                        onReload = { viewModel.reloadSourceFolder() },
+                        onInfo = { viewModel.toggleExifOverlay() },
+                        onSettings = { showSettingsSheet = true },
+                        surpriseMe = uiState.surpriseMeShown,
+                        onSurpriseMe = viewModel::toggleSurpriseMe,
+                    )
+                },
+            ) { landscape ->
                 PhoneModeViewer(
                     images = uiState.images,
                     currentIndex = uiState.currentIndex,
@@ -519,8 +472,10 @@ fun PhoneModeScreen(
                     collectionAction = uiState.collectionAction,
                     swipeRightVerb = uiState.swipeRightVerb,
                     collectionFolderName = uiState.collectionLabel,
-                    showExifOverlay = uiState.showExifOverlay,
-                    bottomHudSuppressed = uiState.firstRunHint != null || guideUp,
+                    // In landscape the EXIF and the page counter sit in the right panel.
+                    showExifOverlay = !landscape && uiState.showExifOverlay,
+                    showPageCounter = !landscape,
+                    bottomHudSuppressed = !landscape && (uiState.firstRunHint != null || guideUp),
                     topBadgesSuppressed = guideUp,
                     isDiscovering = uiState.isDiscovering,
                     isCloudSource = uiState.sourceKind == SourceKind.CLOUD_OTHER,
@@ -542,51 +497,51 @@ fun PhoneModeScreen(
                     onFileDetailsOpened = viewModel::loadDimensionsOfCurrent,
                     collectionReady = collectionReady,
                 )
-            } else if (uiState.isLoading) {
-                PhoneModeLoading(folderName = uiState.sourceFolderName)
-            } else {
-                PhoneModeLanding(
-                    sourceFolderUri = uiState.sourceFolderUri,
-                    sourceFolderName = uiState.sourceFolderName,
-                    collectionFolderName = uiState.collectionFolderName,
-                    isLoading = uiState.isLoading,
-                    emptyFolderMessage = uiState.emptyFolderMessage,
-                    missingGrantPrompt = uiState.missingGrantPrompt,
-                    onSelectCamera = {
-                        viewModel.selectCameraFolder { cameraUri ->
-                            folderPickerLauncher.launch(cameraUri)
-                        }
-                    },
-                    onSelectSdCard = { launchPicker ->
-                        viewModel.selectSdCardFolder(launchPicker)
-                    },
-                    onSelectSource = { viewModel.selectSourceFolder(it) },
-                    onStart = {
-                        uiState.sourceFolderUri?.let {
-                            viewModel.selectSourceFolder(Uri.parse(it))
-                        }
-                    },
-                    recentPaths = uiState.recentPaths,
-                    recentPathsEnabled = uiState.recentPathsEnabled,
-                    recentPathsCount = uiState.recentPathsCount,
-                    unmountedRecentUris = uiState.unmountedRecentUris,
-                    folderSeenProgress = uiState.folderSeenProgress,
-                    onSelectRecentPath = { viewModel.selectRecentPath(it) },
-                    proMode = uiState.proMode,
-                    onProModeChange = viewModel::setProMode,
-                    topBarHeight = with(LocalDensity.current) { topBarHeightPx.toDp() },
-                    hiddenByFilter = uiState.filterHidingEveryPhoto,
-                    onShowAll = viewModel::showAllFormats,
-                    stats = LandingStats.line(
-                        milestonesEnabled = uiState.celebrationsEnabled,
-                        showSession = uiState.showSessionStats,
-                        baseline = uiState.feedStatsBaseline,
-                        now = uiState.cullingStats,
-                    ),
-                    sourceOutcomes = uiState.sourceOutcomes,
-                    hiddenVideoCount = uiState.hiddenVideoCount,
-                )
             }
+        } else if (uiState.isLoading) {
+            PhoneModeLoading(folderName = uiState.sourceFolderName)
+        } else {
+            PhoneModeLanding(
+                sourceFolderUri = uiState.sourceFolderUri,
+                sourceFolderName = uiState.sourceFolderName,
+                collectionFolderName = uiState.collectionFolderName,
+                isLoading = uiState.isLoading,
+                emptyFolderMessage = uiState.emptyFolderMessage,
+                missingGrantPrompt = uiState.missingGrantPrompt,
+                onSelectCamera = {
+                    viewModel.selectCameraFolder { cameraUri ->
+                        folderPickerLauncher.launch(cameraUri)
+                    }
+                },
+                onSelectSdCard = { launchPicker ->
+                    viewModel.selectSdCardFolder(launchPicker)
+                },
+                onSelectSource = { viewModel.selectSourceFolder(it) },
+                onStart = {
+                    uiState.sourceFolderUri?.let {
+                        viewModel.selectSourceFolder(Uri.parse(it))
+                    }
+                },
+                recentPaths = uiState.recentPaths,
+                recentPathsEnabled = uiState.recentPathsEnabled,
+                recentPathsCount = uiState.recentPathsCount,
+                unmountedRecentUris = uiState.unmountedRecentUris,
+                folderSeenProgress = uiState.folderSeenProgress,
+                onSelectRecentPath = { viewModel.selectRecentPath(it) },
+                proMode = uiState.proMode,
+                onProModeChange = viewModel::setProMode,
+                topBarHeight = with(LocalDensity.current) { topBarHeightPx.toDp() },
+                hiddenByFilter = uiState.filterHidingEveryPhoto,
+                onShowAll = viewModel::showAllFormats,
+                stats = LandingStats.line(
+                    milestonesEnabled = uiState.celebrationsEnabled,
+                    showSession = uiState.showSessionStats,
+                    baseline = uiState.feedStatsBaseline,
+                    now = uiState.cullingStats,
+                ),
+                sourceOutcomes = uiState.sourceOutcomes,
+                hiddenVideoCount = uiState.hiddenVideoCount,
+            )
         }
 
         // ── Gesture tutorial overlay (Always on top of content & bars) ────────

@@ -706,6 +706,13 @@ private fun ImagePage(
         }
     }
 
+    // A new page size (a rotation: the viewer is kept, see FeedViewerHost) un-zooms the photo: the
+    // pan offset is in pixels of the old size and could leave the photo off screen.
+    LaunchedEffect(size) {
+        scale = 1f
+        offset = Offset.Zero
+    }
+
     suspend fun animateReset() {
         val startScale = scale
         val startOffset = offset
