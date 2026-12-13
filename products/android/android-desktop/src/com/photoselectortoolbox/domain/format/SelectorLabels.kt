@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 /**
  * Short strings the selector chrome shows, kept out of the composables so the
  * wording can be tested without a device. Each is a [UiText]: the words are the string
- * resources (`[USER 2026-11-12]` decision #34: English and German), the numbers and names
+ * resources (decision #34 of 2026-11-12: English and German), the numbers and names
  * are the arguments.
  */
 object SelectorLabels {

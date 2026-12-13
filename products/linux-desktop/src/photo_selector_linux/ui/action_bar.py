@@ -32,7 +32,7 @@ MESSAGE_MAX_CHARS = 48
 # Pixels the end side of the bar needs besides the message and the Undo button (box spacing and
 # the bar's padding); measured, then rounded up.
 END_SIDE_SLACK = 24
-#: [USER 2026-11-12] decision #27: the button reads "Move to Selection" with an icon. Below this
+#: Decision #27 of 2026-11-12: the button reads "Move to Selection" with an icon. Below this
 #: window width only the icon stays (name and tooltip keep the words); the words are never shortened.
 MOVE_LABEL = "Move to Selection"
 MOVE_ICON = "send-to-symbolic"

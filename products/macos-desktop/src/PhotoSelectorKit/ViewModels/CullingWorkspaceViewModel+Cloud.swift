@@ -1,6 +1,6 @@
 import Foundation
 
-/// The reasons a cloud folder refuses work (REQ-MAC-CLOUD.01, [USER 2026-11-12] decision #26).
+/// The reasons a cloud folder refuses work (REQ-MAC-CLOUD.01, decision #26 of 2026-11-12).
 /// Lensjet reads a cloud folder only where the user looks: no full pass over every photo (it would
 /// download them all), and no Delete (a File Provider has no Trash to take it back from).
 public enum CloudRefusal {

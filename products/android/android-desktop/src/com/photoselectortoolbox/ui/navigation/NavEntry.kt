@@ -10,7 +10,7 @@ import com.photoselectortoolbox.domain.text.text
 /**
  * One cell of the navigation: a screen, or the Tools cell that opens Learn and Dupes.
  *
- * Frameduel is one culling desk with tools beside it ([USER 2026-11-12] decision #18): the
+ * Frameduel is one culling desk with tools beside it (decision #18 of 2026-11-12): the
  * sidebar, the rail and the bottom bar show Cull, Stats, Tools and Setup, in that order, and
  * Learn and Dupes are reached through Tools. All five screens stay routes ([Screen.all]); only
  * where they are offered changed.

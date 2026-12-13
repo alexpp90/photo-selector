@@ -226,7 +226,7 @@ class LearnModulesTest {
         assertEquals(sharp.uri, scene.primaryPhoto.uri)
     }
 
-    // --- REQ-AND-LEARN.03, [USER 2026-11-12] decision #17: which frames Compare pairs ---
+    // --- REQ-AND-LEARN.03, decision #17 of 2026-11-12: which frames Compare pairs ---
 
     private fun frame(
         name: String,

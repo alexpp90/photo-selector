@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
  * Which of the control block's variants a row can afford (AD-1), and how the
  * block lays itself out at the width the flank gives it (AD-16, AD-17).
  *
- * ## The locator row (`[USER 2026-11-04]`, REQ-AND-WORKFLOW.06 / .07)
+ * ## The locator row (decision of 2026-11-04, REQ-AND-WORKFLOW.06 / .07)
  *
  * The last child of the block is a 48 dp **locator row**: the Go chip (it holds the position
  * counter and opens "Go to photo") and the Sort chip (a menu). It is how the two are found

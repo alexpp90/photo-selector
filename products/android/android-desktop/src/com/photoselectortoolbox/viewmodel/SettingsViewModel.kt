@@ -47,14 +47,14 @@ data class SettingsUiState(
     val fullscreenButtonsEnabled: Boolean = true,
     val filingAction: FilingAction = FilingAction.DEFAULT,
     val tvDisplayScaleEnabled: Boolean = SettingsRepository.DEFAULT_TV_DISPLAY_SCALE_ENABLED,
-    /** Embed a star rating in a JPEG (`[USER 2026-11-12]` decision #16); off on a new install. */
+    /** Embed a star rating in a JPEG (decision #16 of 2026-11-12); off on a new install. */
     val writeRatingsIntoPhotos: Boolean = SettingsRepository.DEFAULT_WRITE_RATINGS_INTO_PHOTOS,
     /** What *Reset Learn* would delete, read when its confirmation opens; null before. */
     val learnHistory: LearnHistoryCounts? = null,
 )
 
 /**
- * The "Where photos go" section (`[USER 2026-11-04]`): Working folder or Custom, the
+ * The "Where photos go" section (decision of 2026-11-04): Working folder or Custom, the
  * folders involved as readable paths with their state, and the resolved destination —
  * from [SelectionDestinationPlan], the function Copy and Move use.
  *

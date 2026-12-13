@@ -21,7 +21,7 @@ data class ComparableScene(
 
 /**
  * Pairs two frames of one scene whose measurements differ, and says how (`U-27`,
- * REQ-AND-LEARN.03, `[USER 2026-11-12]` decision #17).
+ * REQ-AND-LEARN.03, decision #17 of 2026-11-12).
  *
  * Two frames are of one scene when they belong to the same burst (`groupId`, whatever their times
  * and focal lengths), or were taken within [MAX_TIME_GAP_MS] of each other **and**, where both

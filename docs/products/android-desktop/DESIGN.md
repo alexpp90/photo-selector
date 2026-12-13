@@ -742,9 +742,9 @@ of ~158 dp (~118 dp with the strip on) carries its word comfortably:
   (`BrandAccentTonal`, accent outline and glyph), **off** is outlined with a grey glyph, and a
   screen reader hears a switch that is on or off (`Role.Switch`) — never by colour alone. The
   guide button is a plain button.
-- The **locator row** closes the block (`[USER 2026-11-04]`: Sort order and Go to photo were
-  only in the overflow menu, a key and a tap on the counter, and the user did not find them;
-  "I think right of the current image might be good. There is still space"). It is two chips
+- The **locator row** closes the block (REQ-AND-LAYOUT.28, decision of 2026-11-04: Sort order
+  and Go to photo were only in the overflow menu, a key and a tap on the counter, and the user did
+  not find them; the free space right of the current frame takes them). It is two chips
   side by side, a 48 dp row: the **Go chip** holds the position counter `127 / 842`, in
   tabular mono, which reads `127 / 842+` while the folder is still enumerating (discovery
   streams, so the total is a running total for the first seconds of a large shoot; the `+` is
@@ -1289,9 +1289,9 @@ Labels below are final — use them verbatim.
 
 ### Where photos go
 
-`[USER 2026-11-04]`: "As a user I do not understand where the pictures go when they get moved.
-There should be a selection: Custom Path or Working folder with the full transparency what that
-folder is currently." This section replaces the old Storage rows *Custom Selection Location* and
+REQ-AND-WORKFLOW.02 (decision of 2026-11-04): it was not clear where moved photos go. Settings
+offers a choice of Custom folder or Working folder and shows in full which folder that currently
+is. This section replaces the old Storage rows *Custom Selection Location* and
 *File Sorting* (the Selection and second-pass name fields stay).
 
 ```
@@ -1370,7 +1370,7 @@ key is unchanged.
 |---|---|---|
 | Write ratings into photos | switch, off on a new install | Changes the original JPEG |
 
-`[USER 2026-11-12]` decision #16. Embedding a star rating in a JPEG is the one write that changes a
+Decision #16 of 2026-11-12. Embedding a star rating in a JPEG is the one write that changes a
 photo, so it is opt-in; the supporting text is the data-loss line `docs/shared/UI_TEXT.md` allows.
 The title runs one word over the settings-title budget because the decision names it. RAW and TIFF
 ratings go to an `.xmp` sidecar whether it is on or off. An install that already wrote ratings
@@ -1422,7 +1422,7 @@ the arrangement. At 720 × 1100 dp, one over two gives `h ≤ (1100 − chrome)/
 
 > **Shipped vs. drawn here (2026-11-17).** The app still draws the wide arrangement at this
 > breakpoint — readouts and controls flank the current frame, the 88 dp sidebar keeps its
-> labels — and REQ-AND-LAYOUT.28 (`[USER 2026-11-04]`) keeps the locator row right of the
+> labels — and REQ-AND-LAYOUT.28 (decision of 2026-11-04) keeps the locator row right of the
 > current frame. Of the bullets below only the filmstrip row is implemented; the 56 dp rail,
 > the trimmed readout and the 72 dp control row are a design not yet built.
 

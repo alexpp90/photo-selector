@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PhotoSelectorKit
 
-/// [USER 2026-11-12] decision #20: Settings → Rejects can send Delete to `<folder>/Rejected`
+/// Decision #20 of 2026-11-12: Settings → Rejects can send Delete to `<folder>/Rejected`
 /// instead of the Trash; the folder is excluded from every scan and the Duplicate Finder (REQ-MAC-EXIF.06).
 @Suite("Rejected folder: Delete without the Trash")
 @MainActor

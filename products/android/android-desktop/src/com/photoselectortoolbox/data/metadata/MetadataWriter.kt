@@ -27,7 +27,7 @@ import kotlinx.coroutines.CoroutineDispatcher
  * decides per format, for file paths and SAF documents alike:
  *
  * - JPEG, only while *Write ratings into photos* is on ([SettingsRepository.writeRatingsIntoPhotos],
- *   `[USER 2026-11-12]` decision #16; off, the photo is left as it is and the write succeeds with
+ *   decision #16 of 2026-11-12; off, the photo is left as it is and the write succeeds with
  *   nothing written — the rating stays in the app): updates the embedded XMP via [ExifInterface] on a temporary copy, verifies the copy's
  *   image bounds decode via [BitmapFactory], and only then replaces the original (atomically for
  *   files; for SAF documents behind a verified backup document, see [SafRatingWriter] and

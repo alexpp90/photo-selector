@@ -131,7 +131,7 @@ def test_css_follows_system_accent_and_is_neutral():
 
 
 def test_app_follows_the_system_scheme_and_has_about_dialog():
-    """D7 [USER 2026-11-16]: no forced dark scheme; the canvas alone stays dark."""
+    """D7 of 2026-11-16: no forced dark scheme; the canvas alone stays dark."""
     from pathlib import Path
 
     ui = Path(__file__).resolve().parents[2] / "src" / "photo_selector_linux" / "ui"

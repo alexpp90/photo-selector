@@ -17,8 +17,8 @@ import com.photoselectortoolbox.R
 import com.photoselectortoolbox.ui.text.asString
 
 /**
- * The start of Learn's control bar: the way back to Cull. Its Beta chip ([USER 2026-11-12]
- * decision #18) went once Compare showed both frames and Learn's progress was stored.
+ * The start of Learn's control bar: the way back to Cull. Its Beta chip (decision
+ * #18 of 2026-11-12) went once Compare showed both frames and Learn's progress was stored.
  */
 @Composable
 internal fun LearnBack(onNavigateToSelector: () -> Unit) {

@@ -58,7 +58,7 @@ public struct AppSettingsDefaults {
     public static let sharpnessAcceptableThreshold: Double = 70.0
     public static let aestheticThreshold: Double = 0.0
     /// Apple Vision aesthetic (AI) scoring runs lazily after the photo is on screen. Off for a new
-    /// install ([USER 2026-11-12] decision #21: nothing acts on the score); an existing install keeps
+    /// install (decision #21 of 2026-11-12: nothing acts on the score); an existing install keeps
     /// the "on" it ran with (`SettingsMigration.pinAestheticsForExistingInstall`). While it is off the
     /// Vision request is never issued.
     public static let aestheticScoringEnabled: Bool = false

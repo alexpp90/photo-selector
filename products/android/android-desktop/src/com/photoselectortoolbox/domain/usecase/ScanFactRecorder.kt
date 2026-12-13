@@ -26,7 +26,7 @@ fun interface PhotoExifReader {
 }
 
 /**
- * The scan's part of Learn ([USER 2026-11-12] decision #19, option C; shoot debrief SD-1a):
+ * The scan's part of Learn (decision #19 of 2026-11-12, option C; shoot debrief SD-1a):
  * which photos' stored facts are current, and detecting and storing [ScanFacts] for a photo the
  * scan has decoded. Facts never fail a scan: a photo whose facts cannot be read, detected or
  * written keeps its scores and is tried again by the next scan.

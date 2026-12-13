@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The session tally counts photos, not actions (`[USER 2026-11-12]` decision #29, UX note F-29):
+ * The session tally counts photos, not actions (decision #29 of 2026-11-12, UX note F-29):
  * each photo counts once, under its latest decision; Remaining is the photos listed with no
  * decision; undoing a decision returns the photo to the one before it. The 12-photo case — copy
  * 5, then Move on 5 of which 3 were copied (refused: "Already copied"), then delete a copied one —
