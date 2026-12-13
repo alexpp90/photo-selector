@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Delete all on a card shows its progress and can be cancelled ([USER 2026-11-16] D2,
+ * Delete all on a card shows its progress and can be cancelled (D2 of 2026-11-16,
  * REQ-TOK-FEATURE.15), on the real [PhoneModeScreen]: the sheet counts "done / total", Cancel stops
  * between files, Back is Cancel, a tap beside the sheet closes nothing, and the outcome says how
  * many went and how many are left.

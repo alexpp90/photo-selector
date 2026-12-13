@@ -143,7 +143,7 @@ abstract class ScoresDatabase : RoomDatabase() {
         }
 
         /**
-         * v9 → v10, two changes. (1) Sharpness gets a noise floor (`[USER 2026-11-16]` D6,
+         * v9 → v10, two changes. (1) Sharpness gets a noise floor (D6 of 2026-11-16,
          * `NoiseFloorSharpness`), so every cached sharpness was computed by the old maths: as in
          * v7 → v8 each row's cache key is broken (`fileSize = -1`), so the next scan recomputes
          * it and old and new figures are never compared side by side; legacy ratings not yet in

@@ -3,7 +3,7 @@ import Foundation
 import Darwin
 @testable import PhotoSelectorKit
 
-/// REQ-MAC-SETTINGS.02 [USER 2026-11-04]: Settings shows where Move/Copy put photos (working folder or a
+/// REQ-MAC-SETTINGS.02 (decision of 2026-11-04): Settings shows where Move/Copy put photos (working folder or a
 /// custom folder) as a real path, and that text comes from the function the file operation uses.
 @Suite("Culling destination: resolution, display and file operations")
 struct CullingDestinationTests {

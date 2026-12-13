@@ -257,7 +257,7 @@ class TextLoadScreenshotTest {
         },
     )
 
-    /** The bin ([USER 2026-11-12] decision #13): "Move to Trash?", same targets, nothing cut off. */
+    /** The bin (decision #13 of 2026-11-12): "Move to Trash?", same targets, nothing cut off. */
     @Test
     fun directDeleteDialog_bin_fits() = deleteDialogFits("direct_delete_dialog_bin", DeleteSplit(bin = 1, permanent = 0))
 

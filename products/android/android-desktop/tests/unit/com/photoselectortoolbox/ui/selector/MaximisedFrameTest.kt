@@ -48,9 +48,9 @@ import kotlin.math.roundToInt
 
 /**
  * The maximised frame: the whole image region, the readout on the photograph, and a
- * switch that turns the readout off (user report 2026-11-03: "in full-screen mode the
- * exif data should be an overlay that can be turned off. Currently it makes the image
- * much smaller").
+ * switch that turns the readout off (user report 2026-11-03: in the maximised frame the
+ * EXIF readout is an overlay that can be turned off, so it no longer shrinks the
+ * image).
  *
  * The layout is hosted directly in a `requiredSize` box, so the region is a function of
  * the test and not of the Robolectric display. The region the frame is offered is the box

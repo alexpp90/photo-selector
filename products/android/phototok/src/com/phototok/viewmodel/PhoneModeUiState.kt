@@ -226,7 +226,7 @@ data class ActionFeedback(
 
 /** Show [message] in the feed's snackbar: the one way every holder of the feed reports. */
 /**
- * How far Delete all on a card is ([USER 2026-11-16] D2): [done] files of [total] handled (deleted
+ * How far Delete all on a card is (D2 of 2026-11-16): [done] files of [total] handled (deleted
  * or failed), and [cancelling] once Cancel was pressed and the file in hand is still being deleted.
  */
 data class CardClearProgress(

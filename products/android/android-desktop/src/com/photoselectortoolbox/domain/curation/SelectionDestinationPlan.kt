@@ -3,7 +3,7 @@ package com.photoselectortoolbox.domain.curation
 /**
  * Where Copy and Move put a photo: the one resolution both the file operation
  * (`ImageRepositoryImpl.selectionDestination`) and the Settings preview use, so the
- * label can never disagree with where files actually go (`[USER 2026-11-04]`).
+ * label can never disagree with where files actually go (decision of 2026-11-04).
  */
 enum class DestinationMode {
     /** Into the Selection folder inside the folder being culled. The default. */

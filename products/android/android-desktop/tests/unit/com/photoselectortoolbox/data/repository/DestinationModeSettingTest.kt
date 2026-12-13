@@ -18,7 +18,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * Working folder or Custom (`[USER 2026-11-04]`), read from what earlier versions stored:
+ * Working folder or Custom (decision of 2026-11-04), read from what earlier versions stored:
  * there is no mode key, so every install upgrades with files going where they went.
  */
 @Requirement("REQ-AND-WORKFLOW.02")

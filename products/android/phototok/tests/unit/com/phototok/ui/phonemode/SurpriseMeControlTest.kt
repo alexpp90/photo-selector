@@ -34,7 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Casual's "surprise me" in the top bar ([USER 2026-11-12] decision #14, REQ-TOK-UX.02): an
+ * Casual's "surprise me" in the top bar (decision #14 of 2026-11-12, REQ-TOK-UX.02): an
  * icon-only 48 dp toggle between Reload and Help, clear of its neighbours, spoken with its state,
  * and labelled by the controls guide where it really is (measured anchors, as on a device), in
  * English and German at font scale 1.0 and 2.0.

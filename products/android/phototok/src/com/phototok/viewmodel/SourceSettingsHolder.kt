@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
  * per-source-kind settings of the open folder (one observation at a time, restarted on a folder
  * switch), the effective swipe verbs and destinations (a cloud folder copies only), the quick-start
  * source pickers on the landing, Pro mode, and the choices made over the feed that write the open
- * folder's settings ([USER 2026-11-12] decision #10).
+ * folder's settings (decision #10 of 2026-11-12).
  *
  * A changed format filter or order re-filters or re-sorts the feed through [FeedDiscoveryHolder];
  * a Casual card import's destination comes from [TransferUndoHolder.cameraImportTarget].

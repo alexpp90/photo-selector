@@ -363,7 +363,7 @@ class ActionQueueMixin:
             return None
         self._destination_said_generation = action.generation
         shown = display_path(Path(action.folder) / action.selection_folder) + "/"
-        # [USER 2026-11-12] plan 1.6: a Selection on the card being culled says so, in the same line.
+        # Plan 1.6 (decision of 2026-11-12): a Selection on the card being culled says so, in the same line.
         on_card = selection_stays_on_card(Path(action.folder), self.resolve_destination().path)
         limit = MESSAGE_PATH_CHARS - (len(ON_CARD_NOTE) if on_card else 0)
         # A long path keeps its start and its end (the folder and the Selection) in the bounded slot.

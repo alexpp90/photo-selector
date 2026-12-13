@@ -114,7 +114,7 @@ def test_selection_marker_file_written_and_excluded_by_scanner(tmp_path: Path):
 
 
 def test_the_duplicate_finder_and_the_decision_log_are_gone():
-    """[USER 2026-11-12] decision #28: no Duplicate Finder module, dialog, action, key or menu row; no decision log."""
+    """Decision #28 of 2026-11-12: no Duplicate Finder module, dialog, action, key or menu row; no decision log."""
     import importlib.util
     import inspect
 

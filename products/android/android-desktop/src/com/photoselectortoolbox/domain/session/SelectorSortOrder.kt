@@ -21,7 +21,7 @@ import com.photoselectortoolbox.data.model.ImageItem
  * over scores, and leaving it returns to the persisted order.
  */
 enum class SelectorSortOrder {
-    /** Newest photo first. The default (`[USER 2026-11-02]`). */
+    /** Newest photo first. The default (decision of 2026-11-02). */
     NEWEST_FIRST,
 
     /** Oldest photo first — what the selector showed before the setting existed. */

@@ -140,7 +140,7 @@ class SelectorDoneTest {
 
     @Test
     fun `a folder whose last photos were copied ends on Done`() {
-        // [USER 2026-11-12] decision #29: a copied photo is decided. It stays listed, so a folder
+        // Decision #29 of 2026-11-12: a copied photo is decided. It stays listed, so a folder
         // copied to its end used to show the frames instead of Done.
         host(listOf(fitPhoto("P1.JPG", 3_000), fitPhoto("P2.JPG", 2_000), fitPhoto("P3.JPG", 1_000)))
 

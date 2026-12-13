@@ -60,7 +60,7 @@ class DirectDeleteDialogTest {
         .flatMap { it.config.getOrElseNullable(SemanticsProperties.Text) { null }.orEmpty().map { t -> t.text } }
         .joinToString(" | ")
 
-    /** A phone photo in MediaStore: "Move to Trash?", the Trash button, the bin glyph ([USER 2026-11-12] decision #13). */
+    /** A phone photo in MediaStore: "Move to Trash?", the Trash button, the bin glyph (decision #13 of 2026-11-12). */
     @Test
     @Requirement("REQ-TOK-GESTURE.03")
     fun binSource_saysTrash() {

@@ -743,7 +743,7 @@ class SelectorScreenTest {
     fun systemBack_fromLearnReturnsToTheSelector() {
         loadTwoImages()
         requireExpandedLayout()
-        // Learn and Dupes sit behind Tools ([USER 2026-11-12] decision #18).
+        // Learn and Dupes sit behind Tools (decision #18 of 2026-11-12).
         composeRule.onAllNodesWithTag("nav_tools", useUnmergedTree = true).onFirst().performClick()
         composeRule.waitUntil(timeoutMillis = 5000) {
             composeRule.onAllNodesWithTag("nav_inspect", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -834,7 +834,7 @@ class SelectorScreenTest {
         loadTwoImages()
         requireExpandedLayout()
 
-        // Learn and Dupes sit behind Tools ([USER 2026-11-12] decision #18).
+        // Learn and Dupes sit behind Tools (decision #18 of 2026-11-12).
         composeRule.onAllNodesWithTag("nav_tools", useUnmergedTree = true).onFirst().performClick()
         composeRule.waitUntil(timeoutMillis = 5000) {
             composeRule.onAllNodesWithTag("nav_duplicates", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -849,8 +849,8 @@ class SelectorScreenTest {
     }
 
     /**
-     * The confirmation card's line for [verb]: "Moved IMG_0001 · Selection" ([USER 2026-11-12]
-     * decision #33 (1)). Scoped to the card, because the one-time filing hint card still says
+     * The confirmation card's line for [verb]: "Moved IMG_0001 · Selection" (decision
+     * #33 (1) of 2026-11-12). Scoped to the card, because the one-time filing hint card still says
      * "Moved to Selection".
      */
     private fun cardLine(verb: String) =
@@ -862,7 +862,7 @@ class SelectorScreenTest {
         composeRule.onAllNodesWithTag("tools_menu", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     /**
-     * The Tools menu by keyboard ([USER 2026-11-12] decision #18): arrows move between Learn and
+     * The Tools menu by keyboard (decision #18 of 2026-11-12): arrows move between Learn and
      * Dupes, Enter opens the focused row, and `Esc` closes the menu with the selector still
      * taking the keys (its root reclaims focus when the window gets it back, AD-11).
      */
@@ -896,7 +896,7 @@ class SelectorScreenTest {
 
     /**
      * On a screen with the rail, a keyboard user who opened Tools with Enter is back on Tools
-     * after `Esc` ([USER 2026-11-12] decision #18, UX notes F-18).
+     * after `Esc` (decision #18 of 2026-11-12, UX notes F-18).
      */
     @ExpandedWindow
     @Test

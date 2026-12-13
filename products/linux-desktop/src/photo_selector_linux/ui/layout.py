@@ -161,7 +161,7 @@ def three_up_plan(
     min_low: int = 1,
 ) -> ThreeUpPlan:
     """Solve the 3-Up view for a canvas of ``width`` x ``height``: one active photo over
-    ``neighbours`` (0, 1 or 2) equal frames (decision #30, [USER 2026-11-12]).
+    ``neighbours`` (0, 1 or 2) equal frames (decision #30 of 2026-11-12).
 
     The split is the one with the largest total picture area where a neighbour's picture is
     between ``NEIGHBOUR_MIN_SHARE`` and ``NEIGHBOUR_MAX_SHARE`` of the active one. With no

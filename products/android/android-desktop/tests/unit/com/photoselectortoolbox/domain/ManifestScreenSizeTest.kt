@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import org.w3c.dom.Element
 
 /**
- * Frameduel is for large screens (`[USER 2026-11-12]` decision #5, REQ-AND-PLATFORM.02): the
+ * Frameduel is for large screens (decision #5 of 2026-11-12, REQ-AND-PLATFORM.02): the
  * merged manifest — the one a build ships, dependencies merged in — declares
  * `<supports-screens>` with small and normal screens off and large and xlarge on, so Google Play
  * filters phones out by screen size. Read from the merged manifest the build hands Robolectric

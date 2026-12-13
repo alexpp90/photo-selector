@@ -4,7 +4,7 @@ package com.photoselectortoolbox.viewmodel
 enum class FilingDecision { MOVED, COPIED, DELETED }
 
 /**
- * The session's tally, per photo (`[USER 2026-11-12]` decision #29, UX note F-29): every photo
+ * The session's tally, per photo (decision #29 of 2026-11-12, UX note F-29): every photo
  * counts once, under its **latest** decision — a copied photo deleted afterwards is Deleted, not
  * Copied and Deleted — and undoing a decision returns the photo to the one before it. Remaining
  * is the photos still listed with no decision; a copied photo stays listed and is not Remaining.

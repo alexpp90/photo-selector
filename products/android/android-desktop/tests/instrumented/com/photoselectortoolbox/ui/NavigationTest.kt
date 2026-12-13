@@ -106,7 +106,7 @@ class NavigationTest {
             return
         }
 
-        // Dupes sits behind Tools ([USER 2026-11-12] decision #18).
+        // Dupes sits behind Tools (decision #18 of 2026-11-12).
         composeRule.onNodeWithTag("nav_tools").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_duplicates").performClick()

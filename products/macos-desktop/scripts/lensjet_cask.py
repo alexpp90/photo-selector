@@ -12,7 +12,7 @@ brings the cask up to date with what Lensjet changed since the cask was written:
   the old shared tag scheme, so the URL of the first Lensjet release would have been a 404), and
   the nightly cask from `nightly-macos-desktop` (was the `nightly` tag three workflows shared);
 - the cask token is `lensjet` (`lensjet@nightly`), no longer the legacy product's `photo-selector-toolbox`
-  ([USER 2026-11-12] decision #4): a cask file still named after the old token is renamed inside
+  (decision #4 of 2026-11-12): a cask file still named after the old token is renamed inside
   (`cask "..."` and `conflicts_with`), and `--legacy-notice` turns the old token's cask into a stub
   whose caveat says Lensjet moved and how to reinstall once. The tap is only ever changed by this
   script, through `macos.yml`, never by hand;

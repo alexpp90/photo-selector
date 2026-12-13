@@ -9,7 +9,7 @@ import org.junit.Test
 import org.w3c.dom.Element
 
 /**
- * Frameduel speaks English and German (`[USER 2026-11-12]` decision #34, REQ-AND-THEME.06):
+ * Frameduel speaks English and German (decision #34 of 2026-11-12, REQ-AND-THEME.06):
  * every English string has its German entry with the same format arguments, every plural has
  * the quantities both languages need, every key names its element so the UI-text budget can be
  * checked (`scripts/check_ui_text_budget.py`, `mode: fail`), and no resource is left unused.

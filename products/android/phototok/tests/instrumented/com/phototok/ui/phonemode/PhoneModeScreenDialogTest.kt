@@ -61,7 +61,7 @@ class PhoneModeScreenDialogTest {
             )
         }
 
-        // Without a bin the title says it ([USER 2026-11-12] decision #13); there is no body line.
+        // Without a bin the title says it (decision #13 of 2026-11-12); there is no body line.
         composeTestRule.onAllNodesWithText(str(R.string.dialog_title_direct_delete)).onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithText(str(R.string.dialog_title_trash)).assertCountEquals(0)
         // "Don't ask" replaces the old "Turn off this prompt in Settings." line.

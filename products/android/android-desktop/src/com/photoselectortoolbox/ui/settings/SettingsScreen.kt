@@ -309,7 +309,7 @@ fun SettingsScreen(
 
         // --- Ratings ---
         //
-        // `[USER 2026-11-12]` decision #16: embedding a rating in a JPEG is the one write that
+        // Decision #16 of 2026-11-12: embedding a rating in a JPEG is the one write that
         // changes a photo, so it is opt-in (off on a new install). The summary is the data-loss
         // line UI_TEXT allows; RAW and TIFF ratings go to a sidecar either way.
         SettingsSection(title = stringResource(R.string.title_section_ratings)) {
