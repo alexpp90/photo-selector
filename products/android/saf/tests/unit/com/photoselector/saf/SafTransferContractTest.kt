@@ -553,6 +553,93 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
         assertTrue(asked.single().toString().contains("IMG_0008.JPG"))
     }
 
+    // ── Data safety: a stream-copied move is flushed before its source is removed ──
+
+    private fun failingSync(errno: Int) = { _: java.io.FileDescriptor ->
+        throw java.io.SyncFailedException("sync failed").apply { initCause(android.system.ErrnoException("fsync", errno)) }
+    }
+
+    @Test
+    fun `a move that streams the copy flushes it before removing the source, whatever the policy asks`() = runTest {
+        var syncs = 0
+        engine.fileSync = { syncs++ }
+        val srcFile = File(rootDir, "IMG_0500.JPG").apply { writeText("payload") }
+
+        val result = move(srcFile.name)
+
+        assertTrue(result.success)
+        assertEquals(1, syncs)
+        assertFalse(srcFile.exists())
+    }
+
+    @Test
+    fun `a plain copy is flushed only when the policy asks`() = runTest {
+        var syncs = 0
+        engine.fileSync = { syncs++ }
+        File(rootDir, "IMG_0501.JPG").writeText("payload")
+
+        assertTrue(copy("IMG_0501.JPG").success)
+
+        assertEquals(0, syncs)
+    }
+
+    @Test
+    fun `a move whose flush fails with a real I-O error keeps the source and says so`() = runTest {
+        val errnos = listOf(
+            "EIO" to android.system.OsConstants.EIO,
+            "ENOSPC" to android.system.OsConstants.ENOSPC,
+            "EDQUOT" to android.system.OsConstants.EDQUOT,
+        )
+        for ((index, errno) in errnos.withIndex()) {
+            val name = "IMG_060$index.JPG"
+            val srcFile = File(rootDir, name).apply { writeText("payload-$index") }
+            engine.fileSync = failingSync(errno.second)
+
+            val result = move(name)
+
+            assertFalse("${errno.first}: not a success", result.success)
+            assertFalse("${errno.first}: no verified copy", result.partial)
+            assertNull(errno.first, result.destinationUri)
+            assertTrue("${errno.first}: the result says the copy was not flushed: ${result.error}", result.error?.contains("flush") == true)
+            assertTrue("${errno.first}: the source stays", srcFile.exists())
+            assertEquals("payload-$index", srcFile.readText())
+            assertEquals("${errno.first}: no copy is left behind", emptyList<String>(), File(rootDir, "Selection/JPEG").list().orEmpty().toList())
+        }
+    }
+
+    @Test
+    fun `a provider that cannot sync is accepted and the move completes`() = runTest {
+        val cannot = listOf<(java.io.FileDescriptor) -> Unit>(
+            failingSync(android.system.OsConstants.EINVAL),
+            { throw UnsupportedOperationException("no sync") },
+            { throw java.io.FileNotFoundException("no descriptor") },
+        )
+        for ((index, sync) in cannot.withIndex()) {
+            val name = "IMG_070$index.JPG"
+            val srcFile = File(rootDir, name).apply { writeText("payload-$index") }
+            engine.fileSync = sync
+
+            val result = move(name)
+
+            assertTrue("variant $index: ${result.error}", result.success)
+            assertFalse(srcFile.exists())
+            assertEquals("payload-$index", File(rootDir, "Selection/JPEG/$name").readText())
+        }
+    }
+
+    @Test
+    fun `a plain copy the policy flushes fails when the flush fails for real`() = runTest {
+        engine = newEngine(SafTransferPolicy(BundleAtomicity.PER_FILE, MarkerTiming.WHEN_FOLDER_RESOLVED) { true })
+        engine.fileSync = failingSync(android.system.OsConstants.EIO)
+        val srcFile = File(rootDir, "IMG_0800.JPG").apply { writeText("payload") }
+
+        val result = copy(srcFile.name)
+
+        assertFalse(result.success)
+        assertTrue(srcFile.exists())
+        assertFalse(File(rootDir, "Selection/JPEG/IMG_0800.JPG").exists())
+    }
+
     // ── 8. Delete ────────────────────────────────────────────────────────
 
     // AD: deleteBundle deletes primary and all companion files (the per-file unlink it is built on)
