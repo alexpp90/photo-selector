@@ -94,7 +94,7 @@ class LearnStoredStateScreenTest {
     /** Learn's view model on screen; a new one is Learn opened anew (after leaving it, or a restart). */
     private val learn = mutableStateOf<LearnViewModel?>(null)
 
-    private fun newLearn() = LearnViewModel(repo).also { viewModels += it }
+    private fun newLearn() = LearnViewModel(repo, kotlinx.coroutines.Dispatchers.Unconfined).also { viewModels += it }
 
     private fun host() {
         learn.value = newLearn()
