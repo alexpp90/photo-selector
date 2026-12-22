@@ -2,6 +2,7 @@ package com.photoselectortoolbox.data.metadata
 
 import android.content.ContentResolver
 import com.photoselectortoolbox.R
+import com.photoselectortoolbox.data.model.CompanionFile
 import com.photoselectortoolbox.domain.text.text
 import android.content.Context
 import android.net.Uri
@@ -53,23 +54,27 @@ internal class SafRatingWriter(
     /**
      * Write [rating] for [imageUri]. With [embedIntoPhoto] off (*Write ratings into photos*,
      * decision #16) a JPEG is not opened for writing at all and nothing is written for it.
+     * Returns the sidecar this write created, or null when it only updated a file that was there.
      */
-    suspend fun write(imageUri: Uri, rating: Int, embedIntoPhoto: Boolean) {
+    suspend fun write(imageUri: Uri, rating: Int, embedIntoPhoto: Boolean): CompanionFile? {
         val name = displayNameOf(imageUri)
             ?: throw RatingWriteException("Could not read the file name from the storage provider")
-        when (RatingFormats.strategyFor(name)) {
+        return when (RatingFormats.strategyFor(name)) {
             RatingStrategy.UNSUPPORTED -> throw RatingWriteException(
                 RatingFormats.unsupportedMessage(name),
                 reason = RatingFormats.unsupportedReason(name),
             )
-            RatingStrategy.EMBEDDED_XMP -> if (embedIntoPhoto) writeJpeg(imageUri, name, rating)
+            RatingStrategy.EMBEDDED_XMP -> {
+                if (embedIntoPhoto) writeJpeg(imageUri, name, rating)
+                null
+            }
             RatingStrategy.SIDECAR -> writeSidecar(imageUri, name, rating)
         }
     }
 
     // ── Sidecar ──────────────────────────────────────────────────────────
 
-    private suspend fun writeSidecar(imageUri: Uri, name: String, rating: Int) {
+    private suspend fun writeSidecar(imageUri: Uri, name: String, rating: Int): CompanionFile? {
         val parent = resolveParent(imageUri)
         val listing = children(parent.treeUri, parent.documentId)
             ?: throw RatingWriteException("Could not list the folder of $name to find its sidecar")
@@ -77,33 +82,34 @@ internal class SafRatingWriter(
         // Same order and case rule as the File path and the reader: <file>.xmp wins over <stem>.xmp.
         val existing = RatingFormats.existingSidecar(name, listing.filter { it.mime != Document.MIME_TYPE_DIR }) { it.name }
 
-        if (existing == null) {
-            createSidecar(parent, RatingFormats.newSidecarName(name), rating)
-        } else {
-            updateSidecar(DocumentsContract.buildDocumentUriUsingTree(parent.treeUri, existing.documentId), existing, rating)
-        }
+        if (existing == null) return createSidecar(parent, RatingFormats.newSidecarName(name), rating)
+        updateSidecar(DocumentsContract.buildDocumentUriUsingTree(parent.treeUri, existing.documentId), existing, rating)
+        return null
     }
 
-    private fun createSidecar(parent: Parent, sidecarName: String, rating: Int) {
-        val folder = DocumentFile.fromTreeUri(context, parent.folderUri)
-            ?: throw RatingWriteException("Could not open the folder to create $sidecarName")
-        val created = folder.createFile("application/octet-stream", sidecarName)
+    private fun createSidecar(parent: Parent, sidecarName: String, rating: Int): CompanionFile {
+        val created = DocumentFile.fromTreeUri(context, parent.folderUri)?.createFile("application/octet-stream", sidecarName)
             ?: throw RatingWriteException("Could not create $sidecarName")
         requireCreatedEmpty(created.uri, sidecarName, "it was left unchanged")
         try {
-            // The provider may rename on collision or add an extension; a sidecar with another name is no sidecar.
-            if (created.name != sidecarName) {
-                throw RatingWriteException("The storage provider named the sidecar '${created.name}' instead of '$sidecarName'")
-            }
-            val bytes = XmpSidecarWriter.createXmpPacket(rating).toByteArray(Charsets.UTF_8)
-            // A document we just created is empty, so there is nothing to truncate.
-            (resolver.openOutputStream(created.uri, "w") ?: throw IOException("Cannot open $sidecarName for writing"))
-                .use { it.write(bytes) }
-            if (!readAll(created.uri).contentEquals(bytes)) throw IOException("$sidecarName did not read back as written")
+            val size = fillNewSidecar(created, sidecarName, rating)
+            return CompanionFile(created.uri.toString(), sidecarName, size, System.currentTimeMillis(), created.type)
         } catch (e: Exception) {
             runCatching { created.delete() }
             throw e as? RatingWriteException ?: RatingWriteException("Could not write $sidecarName: ${e.message}", e)
         }
+    }
+
+    /** Writes the packet into the sidecar just created and reads it back; returns its size. */
+    private fun fillNewSidecar(created: DocumentFile, sidecarName: String, rating: Int): Long {
+        // The provider may rename on collision or add an extension; a sidecar with another name is no sidecar.
+        require(created.name == sidecarName) { "The storage provider named the sidecar '${created.name}' instead of '$sidecarName'" }
+        val bytes = XmpSidecarWriter.createXmpPacket(rating).toByteArray(Charsets.UTF_8)
+        // A document we just created is empty, so there is nothing to truncate.
+        (resolver.openOutputStream(created.uri, "w") ?: throw IOException("Cannot open $sidecarName for writing"))
+            .use { it.write(bytes) }
+        if (!readAll(created.uri).contentEquals(bytes)) throw IOException("$sidecarName did not read back as written")
+        return bytes.size.toLong()
     }
 
     private fun updateSidecar(uri: Uri, entry: Entry, rating: Int) {

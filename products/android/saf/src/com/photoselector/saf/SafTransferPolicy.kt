@@ -50,7 +50,8 @@ data class SafTransferPolicy(
     /**
      * True for a destination the engine must `fsync` after writing (removable media such as an
      * SD card or USB OTG drive, where an unflushed copy can be lost when the card is pulled).
-     * Best effort: a provider without file-descriptor sync is not an error.
+     * A provider that cannot sync is accepted; a real I/O error fails the copy. A move onto the
+     * device's own storage is flushed whatever this answers.
      */
     val syncDestination: (Uri) -> Boolean = { false },
 )

@@ -136,6 +136,8 @@ class PageCounterPillTest {
                     showExifOverlay = false,
                     onSelectTab = {},
                     onShareBatch = {},
+                    onShareCurrentPhoto = {},
+                    onOpenWithCurrentPhoto = {},
                     onCopyFavouritesToFolder = {},
                     onNavigate = {},
                     onClose = {},

@@ -52,7 +52,14 @@ present and complete.
 - **Cross-volume / stream-copied move.** When a move copies bytes across filesystems or through a
   stream:
   1. Write the destination file under its collision-free name (and `fsync` on POSIX cross-mount
-     transfers).
+     transfers). On Android `:saf` every stream-copied move onto the device's own storage (the
+     system storage provider: internal, SD card, USB) is flushed (`fsync`, `Os.fsync`) before the
+     source is removed, once when written and once more under its final name, whatever the
+     product's policy says about plain copies; other providers (cloud, network) are
+     flushed only when the policy asks, as opening them for writing can upload the file again. A
+     real I/O failure of the flush (`EIO`, `ENOSPC`, `EDQUOT`) makes the copy unverified (it is
+     removed, the source stays, the result names the flush); a provider that cannot sync (`EINVAL`,
+     no file descriptor) is accepted.
   2. Verify that the destination exists, its recorded display name matches the requested name (on
      SAF providers), and its byte size equals the source byte size ($\text{size} > 0$). When an
      Android provider reports no size for the source (null or 0), the copy counts only if it is not

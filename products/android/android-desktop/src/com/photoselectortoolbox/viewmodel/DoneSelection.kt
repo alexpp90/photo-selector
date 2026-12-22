@@ -12,7 +12,8 @@ sealed interface SafeToFormatLine {
 }
 
 /**
- * Whether the Done card says the card can be formatted, pure (backlog 2026-11-11). Only for a
+ * Whether the Done card says the card can be formatted, pure (backlog 2026-11-11). While a copy or
+ * move is still running the line is "checking", never a verdict that counts only the finished ones. Only for a
  * removable source (REQ-AND-SOURCE.01) whose Selection is on another volume; anything else —
  * phone storage, a cloud folder, a Selection on the card itself, an unknown volume, nothing kept —
  * draws no line, because no verdict would be true there. The verdict is
@@ -26,9 +27,11 @@ internal object DoneSelection {
         keptFiles: Map<String, Long>,
         checking: Boolean,
         selection: SelectionFolderState?,
+        /** Copies and moves not finished yet: their files are not in [keptFiles] or the Selection. */
+        filingInFlight: Boolean = false,
     ): SafeToFormatLine? {
-        if (sourceKind != SourceKind.REMOVABLE || keptFiles.isEmpty()) return null
-        if (checking) return SafeToFormatLine.Checking
+        if (sourceKind != SourceKind.REMOVABLE || (keptFiles.isEmpty() && !filingInFlight)) return null
+        if (checking || filingInFlight) return SafeToFormatLine.Checking
         if (selection == null || selection.onSourceVolume != false) return null
         val verdict = ImageRepositoryImpl.verifySafeToFormat(keptFiles, selection.filesByDocumentId)
         return if (verdict.isSafe) SafeToFormatLine.Safe else SafeToFormatLine.Missing(verdict.missingOrMismatchedFiles.size)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.phototok.ui.components.tapOnlyClickable
@@ -206,8 +208,9 @@ fun <T> SettingsRadioGroup(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .selectable(selected = selected == value, role = Role.RadioButton, onClick = { onSelect(value) })
-                    .padding(vertical = 4.dp),
+                    // A 48 dp row: the 24 dp radio plus a line of text made rows about 32 dp tall.
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = selected == value, role = Role.RadioButton, onClick = { onSelect(value) }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -256,7 +259,7 @@ fun SettingsSection(
                 )
             }
             Text(
-                text = title.uppercase(),
+                text = title.uppercase(Locale.current.platformLocale),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.primary,
                 letterSpacing = MaterialTheme.typography.labelLarge.letterSpacing,

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,7 +29,9 @@ import com.phototok.R
 /**
  * The "Done with this card" sheet (`U-14c`). Its first row says how many photos of this card are
  * safe on another volume ([copiedCount], from `CardTransferJournal`), so the user decides about the
- * card knowing it; zero is shown too, with a warning glyph in the error colour.
+ * card knowing it; zero is shown too, with a warning glyph in the error colour. While [transfersRunning]
+ * (a copy or move still being written) a progress bar shows and the choices that say the card is
+ * safe, or delete files, are disabled.
  */
 @Composable
 internal fun CardDoneDialog(
@@ -36,6 +39,7 @@ internal fun CardDoneDialog(
     showDeleteRejects: Boolean,
     clearReady: Boolean,
     clearFileCount: Int,
+    transfersRunning: Boolean = false,
     onKeepAll: () -> Unit,
     onDeleteRejects: () -> Unit,
     onDeleteAll: () -> Unit,
@@ -48,11 +52,15 @@ internal fun CardDoneDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CardCopiedRow(copiedCount)
-                Button(onClick = onKeepAll, modifier = Modifier.fillMaxWidth()) {
+                // Copies still running: the choices below wait, and come back by themselves.
+                if (transfersRunning) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("card_transfers_running"))
+                }
+                Button(onClick = onKeepAll, enabled = !transfersRunning, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.action_keep_all))
                 }
                 if (showDeleteRejects) {
-                    TextButton(onClick = onDeleteRejects, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onDeleteRejects, enabled = !transfersRunning, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.action_delete_rejects))
                     }
                 }

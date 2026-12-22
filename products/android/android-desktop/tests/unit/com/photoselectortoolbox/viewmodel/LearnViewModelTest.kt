@@ -37,7 +37,7 @@ class LearnViewModelTest {
     private val repo = InMemoryLearnRepository()
     private val made = mutableListOf<LearnViewModel>()
 
-    private fun viewModel() = LearnViewModel(repo).also { made += it }
+    private fun viewModel() = LearnViewModel(repo, kotlinx.coroutines.Dispatchers.Unconfined).also { made += it }
 
     private val photos = (1..3).map { ImageItem("content://a/$it.jpg", "$it.jpg", 1L, 1L, "image/jpeg") }
 
