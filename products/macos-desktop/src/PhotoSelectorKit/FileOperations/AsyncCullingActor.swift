@@ -499,7 +499,7 @@ public actor AsyncCullingActor {
 
         var restoredURLs: [URL] = []
         for entry in resolvedDestinations {
-            try fileManager.moveItem(at: entry.sourceURL, to: entry.destinationURL)
+            try cullingManager.moveVerified(at: entry.sourceURL, to: entry.destinationURL)
             restoredURLs.append(entry.destinationURL)
         }
         return restoredURLs

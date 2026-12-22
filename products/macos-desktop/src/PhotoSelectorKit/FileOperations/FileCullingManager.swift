@@ -62,6 +62,8 @@ public protocol TrashService: Sendable {
 }
 
 /// Production trash implementation backed by `FileManager.default.trashItem`.
+/// `@unchecked Sendable` because `FileManager` is not marked Sendable: the struct holds it in a
+/// `let` and only calls `trashItem`, which the framework documents as thread-safe.
 public struct SystemTrashService: TrashService, @unchecked Sendable {
     private let fileManager: FileManager
 
@@ -89,15 +91,87 @@ public struct SystemTrashService: TrashService, @unchecked Sendable {
 /// Manages culling file actions (Selection folder move/copy, system trash) and companion file discovery.
 public final class FileCullingManager: @unchecked Sendable {
 
+    // Why `@unchecked Sendable` is safe: every stored property is a `let`; the `FileManager` is
+    // used by the one serial culling queue (or a test's own thread) and the probe is a pure function.
     private let fileManager: FileManager
     public let trashService: any TrashService
+    /// Tells whether two paths are on the same volume; nil (production) asks the file system.
+    /// A test injects one to exercise the cross-volume path on a single disk.
+    private let sameVolumeProbe: (@Sendable (URL, URL) -> Bool)?
 
     public init(
         fileManager: FileManager = .default,
-        trashService: any TrashService = SystemTrashService()
+        trashService: any TrashService = SystemTrashService(),
+        sameVolumeProbe: (@Sendable (URL, URL) -> Bool)? = nil
     ) {
         self.fileManager = fileManager
         self.trashService = trashService
+        self.sameVolumeProbe = sameVolumeProbe
+    }
+
+    // MARK: - Verified move
+
+    /// Moves `source` to `destination` (a name that does not exist yet). On one volume this is the
+    /// atomic rename of `moveItem`. Across volumes `moveItem` would copy and unlink in one call, so
+    /// nothing could check the copy first: here the copy is made, flushed to disk and compared with
+    /// the source by size, and the source is removed only when that holds. A short or failed copy
+    /// is deleted again and the source stays untouched (docs/shared/FILE_OPERATIONS.md §2).
+    func moveVerified(at source: URL, to destination: URL) throws {
+        guard !isOnSameVolume(source, destination) else {
+            try fileManager.moveItem(at: source, to: destination)
+            return
+        }
+        let existedBefore = fileManager.fileExists(atPath: destination.path)
+        do {
+            try fileManager.copyItem(at: source, to: destination)
+            try flushToDisk(destination)
+            let sourceSize = Self.byteSize(of: source, fileManager: fileManager)
+            let copiedSize = Self.byteSize(of: destination, fileManager: fileManager)
+            guard let sourceSize, let copiedSize, sourceSize == copiedSize else {
+                throw IncompleteCopyError(
+                    expected: sourceSize, found: copiedSize
+                )
+            }
+        } catch {
+            // Only a file this transfer created is cleaned up, never one that was already there.
+            if !existedBefore { try? fileManager.removeItem(at: destination) }
+            throw error
+        }
+        try fileManager.removeItem(at: source)
+    }
+
+    private struct IncompleteCopyError: LocalizedError {
+        let expected: Int?
+        let found: Int?
+        var errorDescription: String? {
+            "The copy on the other volume is incomplete (\(found.map(String.init) ?? "missing") of "
+                + "\(expected.map(String.init) ?? "unknown") bytes); the original was kept"
+        }
+    }
+
+    private static func byteSize(of url: URL, fileManager: FileManager) -> Int? {
+        ((try? fileManager.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue
+    }
+
+    private func isOnSameVolume(_ first: URL, _ second: URL) -> Bool {
+        if let sameVolumeProbe { return sameVolumeProbe(first, second) }
+        let keys: Set<URLResourceKey> = [.volumeIdentifierKey]
+        let a = try? first.resourceValues(forKeys: keys)
+        let b = try? second.deletingLastPathComponent().resourceValues(forKeys: keys)
+        // Unknown: keep the system's own move, as before.
+        guard let idA = a?.volumeIdentifier, let idB = b?.volumeIdentifier else { return true }
+        return idA.isEqual(idB)
+    }
+
+    /// Forces the copy to the device before the original goes. Only an I/O error counts as a
+    /// failure: a volume that cannot flush (some network shares) is not a reason to refuse.
+    private func flushToDisk(_ url: URL) throws {
+        let descriptor = open(url.path, O_RDONLY)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        if fcntl(descriptor, F_FULLFSYNC) != 0, fsync(descriptor) != 0, errno == EIO {
+            throw CocoaError(.fileWriteUnknown)
+        }
     }
 
     // MARK: - Companion File Discovery
@@ -347,7 +421,7 @@ public final class FileCullingManager: @unchecked Sendable {
             }
 
             do {
-                try fileManager.moveItem(at: item.source, to: item.destination)
+                try moveVerified(at: item.source, to: item.destination)
                 movedURLs.append(item.destination)
                 movedPairs.append((source: item.source, destination: item.destination))
             } catch {
@@ -366,7 +440,7 @@ public final class FileCullingManager: @unchecked Sendable {
                 for pair in movedPairs.reversed() {
                     if fileManager.fileExists(atPath: pair.destination.path) {
                         do {
-                            try fileManager.moveItem(at: pair.destination, to: pair.source)
+                            try moveVerified(at: pair.destination, to: pair.source)
                         } catch {
                             stranded.append(pair.destination)
                         }
