@@ -12,12 +12,18 @@ from pathlib import Path
 from generate_notices import generate_notices
 
 # Constants
-EXIFTOOL_VERSION = "13.59"
+# SourceForge keeps only the newest dozen or so releases. When this one answers 404, take the
+# newest version and its SHA2-256 lines from https://exiftool.org/ (checksums-<version>.txt).
+EXIFTOOL_VERSION = "13.70"
 SF_BASE_URL = "https://downloads.sourceforge.net/project/exiftool"
-# Optional pinned SHA-256 checksums for ExifTool archives (override via env EXIFTOOL_SHA256 if needed)
+# The published SHA-256 of each archive the build downloads; the environment can override one.
 EXIFTOOL_SHA256 = {
-    f"Image-ExifTool-{EXIFTOOL_VERSION}.tar.gz": os.environ.get("EXIFTOOL_TAR_SHA256", ""),
-    f"exiftool-{EXIFTOOL_VERSION}_64.zip": os.environ.get("EXIFTOOL_ZIP_SHA256", ""),
+    f"Image-ExifTool-{EXIFTOOL_VERSION}.tar.gz": os.environ.get(
+        "EXIFTOOL_TAR_SHA256", "ccbdf91d0d1ce9e2178f543eade27fc68353b9ee9f69f153d97506a4705484b9"
+    ),
+    f"exiftool-{EXIFTOOL_VERSION}_64.zip": os.environ.get(
+        "EXIFTOOL_ZIP_SHA256", "e57d6ad01bbfe958f42fecdf9d5ff9aaa8ab6307910fc7a9fef0a34454fabd77"
+    ),
 }
 
 PROJECT_ROOT = Path(__file__).parent.parent
