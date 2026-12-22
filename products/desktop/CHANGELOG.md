@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- The prebuilt downloads carry ExifTool 13.70, and the build checks it against its published checksum.
+
 ## [0.5.0] - 2026-11-13
 
 ### Added
