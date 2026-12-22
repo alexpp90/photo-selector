@@ -353,7 +353,7 @@ jobs:
           path: release-assets
 
       - name: Create GitHub release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
         with:
           name: "${{ steps.tag.outputs.name }} ${{ steps.tag.outputs.version }}"
           tag_name: ${{ github.ref_name }}
@@ -378,6 +378,11 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "job results: $RESULTS"
-          case " $RESULTS " in
-            *" failure "*|*" cancelled "*) exit 1 ;;
-          esac
+          # Names what passes, not what fails: a job cut off at its time limit is "abandoned".
+          [ -n "$RESULTS" ] || exit 1
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

@@ -52,7 +52,7 @@ flake8_report.txt
 Photo_Selector_Toolbox_Audit_Report.docx
 
 # Kotlin compiler sessions/temp files
-products/android/.kotlin/
+products/android/**/.kotlin/
 
 # APT signing keyring created by generate_apt_repo.py — never commit private keys
 **/.gnupg_repo/
