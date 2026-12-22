@@ -4,7 +4,8 @@ GitHub refused a merge-queue ruleset on this user-owned repository, so ``main`` 
 required status checks and "require branches to be up to date". A workflow-level ``paths:`` filter
 on ``pull_request`` would leave a required check pending forever on a PR that touches no path of
 the product, so the filter moved into a ``changes`` job and each workflow ends in a ``gate`` job
-that always runs and fails when any job it needs failed or was cancelled (a skipped job passes).
+that always runs and passes only when every job it needs succeeded or was skipped
+(``test_workflow_gates.py`` runs that step).
 The names below are the checks the ruleset requires; ``docs/build/CI_PARITY.md`` lists them.
 Parsed with the standard library only: the runner has no PyYAML.
 """
@@ -120,14 +121,6 @@ class RequiredChecksTest(unittest.TestCase):
                     if job in ("changes", "gate", "detect-changes"):
                         continue
                     self.assertTrue(reaches(job), f"{job} would run on a pull request that touches nothing of the product")
-
-    def test_the_gate_fails_on_failure_or_cancel_only(self) -> None:
-        for name in PRODUCT:
-            with self.subTest(workflow=name):
-                _, jobs = self.load(name)
-                self.assertIn("failure", jobs["gate"])
-                self.assertIn("cancelled", jobs["gate"])
-                self.assertNotIn('" skipped "', jobs["gate"], "a skipped job is an irrelevant one and passes")
 
     def test_publish_jobs_are_serialised_per_store_and_never_cancelled(self) -> None:
         for name, groups in PUBLISH_GROUPS.items():

@@ -58,7 +58,7 @@ class LearnSessionTest {
     private fun fact(uri: String) = TechniqueFactEntity(uri, "composition.horizon", "level", 0.9, null, 1L, 1L, 2)
 
     private fun TestScope.session(repo: LearnRepository) =
-        LearnSession(repo, TestScope(UnconfinedTestDispatcher(testScheduler)))
+        LearnSession(repo, TestScope(UnconfinedTestDispatcher(testScheduler)), UnconfinedTestDispatcher(testScheduler))
 
     @Test
     fun `facts stored by the scan reach the state once the listing has settled`() = runTest {
@@ -76,6 +76,28 @@ class LearnSessionTest {
 
         assertEquals(1, repo.factReads.size)
         assertEquals(listOf(fact(a[0].uri)), session.state.value.factsByUri[a[0].uri])
+    }
+
+    /** The debrief and the shoot groups are built over every photo of the folder: off the main thread (backlog 2026-11-13). */
+    @Test
+    fun `the debrief and the shoot groups are built on the injected dispatcher`() = runTest {
+        val repo = FakeRepository()
+        val a = photos("content://a")
+        val builds = mutableListOf<Int>()
+        val counting = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                builds += 1
+                block.run()
+            }
+        }
+        val session = LearnSession(repo, TestScope(UnconfinedTestDispatcher(testScheduler)), counting)
+
+        session.showFolder("content://a", a, listingSettled = true, lastCompletedScan = null)
+        val afterOpen = builds.size
+        session.setCameraClass(emptyList(), com.photoselectortoolbox.domain.learn.CameraClass.COMPACT)
+
+        assertTrue("the debrief of a folder is built on it", afterOpen >= 1)
+        assertTrue("so are the shoot groups and the rebuilt debrief of a camera chip", builds.size >= afterOpen + 2)
     }
 
     @Test

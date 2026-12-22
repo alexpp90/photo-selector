@@ -5,7 +5,10 @@ import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.create
+import org.gradle.kotlin.dsl.withType
 import org.jlleitschuh.gradle.ktlint.KtlintExtension
+import org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask
+import org.jlleitschuh.gradle.ktlint.tasks.GenerateReportsTask
 
 /** What a module says about itself to [AndroidModuleConventionPlugin]. */
 abstract class PhotoSelectorModuleExtension {
@@ -75,6 +78,10 @@ class AndroidModuleConventionPlugin : Plugin<Project> {
             android.set(true)
             baseline.set(layout.projectDirectory.file("config/ktlint-baseline.xml"))
         }
+        // ktlint's intermediate results name files by absolute path. Taken from the build cache of another
+        // checkout they miss this checkout's baseline, so these tasks always run here.
+        tasks.withType<BaseKtLintCheckTask>().configureEach { outputs.cacheIf("reports hold absolute paths") { false } }
+        tasks.withType<GenerateReportsTask>().configureEach { outputs.cacheIf("reports hold absolute paths") { false } }
         extensions.configure<DetektExtension> {
             buildUponDefaultConfig.set(true)
             config.setFrom(rootProject.file("config/detekt.yml"))

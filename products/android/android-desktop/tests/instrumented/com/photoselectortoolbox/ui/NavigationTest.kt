@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.photoselectortoolbox.MainActivity
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,10 +32,14 @@ import com.photoselectortoolbox.R
 @RunWith(AndroidJUnit4::class)
 class NavigationTest {
 
+    // Outermost: the activity must start in the expanded geometry these tests assert.
     @get:Rule(order = 0)
-    val hiltRule = HiltAndroidRule(this)
+    val geometryRule = WindowGeometryRule()
 
     @get:Rule(order = 1)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 2)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Before
@@ -42,6 +47,7 @@ class NavigationTest {
         composeRule.enableAccessibilityChecks()
     }
 
+    @ExpandedWindow
     @Test
     fun selectorScreenIsDefaultDestination() {
         composeRule.waitUntil(timeoutMillis = 15000) {
@@ -51,17 +57,12 @@ class NavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         dismissGestureTutorialIfShown()
-        val hasDesktopLabel = composeRule.onAllNodesWithText(str(R.string.empty_select_folder), substring = false, ignoreCase = true)
-            .fetchSemanticsNodes().isNotEmpty()
-        if (hasDesktopLabel) {
-            composeRule.onNodeWithText(str(R.string.dialog_body_choose_shoot_folder), substring = true, ignoreCase = true)
-                .assertIsDisplayed()
-        } else {
-            composeRule.onNodeWithText("Select photos folder", substring = false, ignoreCase = true)
-                .assertIsDisplayed()
-        }
+        requireExpandedLayout()
+        composeRule.onNodeWithText(str(R.string.dialog_body_choose_shoot_folder), substring = true, ignoreCase = true)
+            .assertIsDisplayed()
     }
 
+    @ExpandedWindow
     @Test
     fun navigateToStatistics() {
         composeRule.waitUntil(timeoutMillis = 15000) {
@@ -71,13 +72,7 @@ class NavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         dismissGestureTutorialIfShown()
-        val isDesktop = composeRule.onAllNodesWithText(str(R.string.empty_select_folder), substring = false, ignoreCase = true)
-            .fetchSemanticsNodes().isNotEmpty()
-        if (!isDesktop) {
-            composeRule.onNodeWithText("Select photos folder", substring = false, ignoreCase = true)
-                .assertIsDisplayed()
-            return
-        }
+        requireExpandedLayout()
 
         // Tap on the Statistics nav item
         composeRule.onNodeWithTag("nav_statistics").performClick()
@@ -89,6 +84,7 @@ class NavigationTest {
             .assertIsDisplayed()
     }
 
+    @ExpandedWindow
     @Test
     fun navigateToDuplicates() {
         composeRule.waitUntil(timeoutMillis = 15000) {
@@ -98,13 +94,7 @@ class NavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         dismissGestureTutorialIfShown()
-        val isDesktop = composeRule.onAllNodesWithText(str(R.string.empty_select_folder), substring = false, ignoreCase = true)
-            .fetchSemanticsNodes().isNotEmpty()
-        if (!isDesktop) {
-            composeRule.onNodeWithText("Select photos folder", substring = false, ignoreCase = true)
-                .assertIsDisplayed()
-            return
-        }
+        requireExpandedLayout()
 
         // Dupes sits behind Tools (decision #18 of 2026-11-12).
         composeRule.onNodeWithTag("nav_tools").performClick()
@@ -118,6 +108,7 @@ class NavigationTest {
             .assertIsDisplayed()
     }
 
+    @ExpandedWindow
     @Test
     fun navigateToSettings() {
         composeRule.waitUntil(timeoutMillis = 15000) {
@@ -127,13 +118,7 @@ class NavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         dismissGestureTutorialIfShown()
-        val isDesktop = composeRule.onAllNodesWithText(str(R.string.empty_select_folder), substring = false, ignoreCase = true)
-            .fetchSemanticsNodes().isNotEmpty()
-        if (!isDesktop) {
-            composeRule.onNodeWithText("Select photos folder", substring = false, ignoreCase = true)
-                .assertIsDisplayed()
-            return
-        }
+        requireExpandedLayout()
 
         composeRule.onNodeWithTag("nav_settings").performClick()
 
@@ -144,6 +129,7 @@ class NavigationTest {
             .assertExists()
     }
 
+    @ExpandedWindow
     @Test
     fun navigateBackToSelector() {
         composeRule.waitUntil(timeoutMillis = 15000) {
@@ -153,13 +139,7 @@ class NavigationTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         dismissGestureTutorialIfShown()
-        val isDesktop = composeRule.onAllNodesWithText(str(R.string.empty_select_folder), substring = false, ignoreCase = true)
-            .fetchSemanticsNodes().isNotEmpty()
-        if (!isDesktop) {
-            composeRule.onNodeWithText("Select photos folder", substring = false, ignoreCase = true)
-                .assertIsDisplayed()
-            return
-        }
+        requireExpandedLayout()
 
         // Navigate away first
         composeRule.onNodeWithTag("nav_settings").performClick()
@@ -171,6 +151,22 @@ class NavigationTest {
 
         composeRule.onNodeWithText(str(R.string.dialog_body_choose_shoot_folder), substring = true, ignoreCase = true)
             .assertIsDisplayed()
+    }
+
+    /**
+     * Every test here carries [ExpandedWindow], so [WindowGeometryRule] has made the window
+     * expanded; this fails, instead of returning, when the sidebar layout is not on screen. The
+     * tests used to return after one assertion on CI's phone-class emulator and passed there
+     * without checking any navigation (FD-UI-9).
+     */
+    private fun requireExpandedLayout() {
+        val widthDp = composeRule.activity.resources.configuration.screenWidthDp
+        assertTrue("the window must be expanded (>= 840 dp) but it is $widthDp dp wide", widthDp >= 840)
+        assertTrue(
+            "the expanded layout is on screen",
+            composeRule.onAllNodesWithText(str(R.string.empty_select_folder), substring = false, ignoreCase = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
     }
 
     private fun dismissGestureTutorialIfShown() {

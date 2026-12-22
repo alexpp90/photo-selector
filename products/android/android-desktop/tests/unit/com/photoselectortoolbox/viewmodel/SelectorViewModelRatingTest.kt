@@ -22,6 +22,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -102,7 +103,7 @@ class SelectorViewModelRatingTest {
         coEvery { getScore(any()) } returns null
     }
     private val metadataWriter: MetadataWriter = mockk(relaxed = true) {
-        coEvery { writeRating(any(), any()) } returns Result.success(Unit)
+        coEvery { writeRating(any(), any()) } returns Result.success(null)
         coEvery { recoverInterruptedWrites(any(), any()) } returns com.photoselectortoolbox.data.metadata.RatingRecovery.NONE
     }
 
@@ -198,6 +199,70 @@ class SelectorViewModelRatingTest {
         coVerify(exactly = 1) { metadataWriter.recoverInterruptedWrites(any(), Uri.parse(FOLDER_URI)) }
         val message = viewModel.uiState.value.snackbarMessage?.en()
         assertTrue(message, message!!.contains("Restored DSC_1.jpg") && message.contains("DSC_2.jpg.frameduel-backup"))
+    }
+
+    /** A sidecar the rating write created belongs to its photo in the open list (finding 2026-12-22). */
+    @Test
+    fun `a sidecar created by a rating travels with the photo when it is deleted and when that is undone`() = runTest {
+        val sidecar = com.photoselectortoolbox.data.model.CompanionFile("content://test/folder/a.nef.xmp", "a.nef.xmp", 200, 5)
+        coEvery { metadataWriter.writeRating(any(), 4) } returns Result.success(sidecar)
+        val viewModel = loadFolder(image("a.nef"), image("b.nef"))
+
+        viewModel.setRatingForCurrent(4)
+        advanceUntilIdle()
+        assertEquals(listOf(sidecar), viewModel.uiState.value.images[0].companions)
+
+        viewModel.deleteCurrentImage()
+        assertEquals(
+            setOf("content://test/folder/a.nef", sidecar.uri),
+            viewModel.uiState.value.pendingDeletions.single().uris.toSet(),
+        )
+
+        viewModel.undoLastOperation()
+        assertEquals(listOf(sidecar), viewModel.uiState.value.images[0].companions)
+    }
+
+    @Test
+    fun `a sidecar created by a rating is moved with the photo`() = runTest {
+        val sidecar = com.photoselectortoolbox.data.model.CompanionFile("content://test/folder/a.nef.xmp", "a.nef.xmp", 200, 5)
+        coEvery { metadataWriter.writeRating(any(), 4) } returns Result.success(sidecar)
+        val moved = slot<ImageItem>()
+        coEvery { imageRepository.moveBundle(any(), capture(moved), any(), any()) } returns
+            com.photoselector.saf.FileOperationResult.failure("content://test/folder/a.nef", "stop here")
+        val viewModel = loadFolder(image("a.nef"), image("b.nef"))
+
+        viewModel.setRatingForCurrent(4)
+        advanceUntilIdle()
+        viewModel.moveToSelection()
+
+        assertEquals(listOf(sidecar.uri), moved.captured.companions.map { it.uri })
+    }
+
+    /** A cleared rating (0) is a decision; the older value in the file does not bring it back. */
+    @Test
+    fun `a rating cleared before the file's EXIF arrives stays cleared`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { imageRepository.getExifData(any(), any()) } coAnswers {
+            gate.await()
+            ExifData(rating = 3)
+        }
+        val viewModel = loadFolder(image("a.jpg"), image("b.jpg"))
+
+        viewModel.setRatingForCurrent(0)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(0, viewModel.uiState.value.images[0].rating)
+        assertEquals("the EXIF itself still arrives", 3, viewModel.uiState.value.images[0].exifData?.rating)
+    }
+
+    @Test
+    fun `a photo nobody rated takes the rating its file carries`() = runTest {
+        coEvery { imageRepository.getExifData(any(), any()) } returns ExifData(rating = 3)
+        val viewModel = loadFolder(image("a.jpg"), image("b.jpg"))
+        advanceUntilIdle()
+
+        assertEquals(3, viewModel.uiState.value.images[0].rating)
     }
 
     @Test

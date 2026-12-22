@@ -47,7 +47,10 @@ internal object ScoreRestore {
             val explicit = userRatings[img.uri]
             val fallback = restoredRatings[img.uri] ?: 0
             when {
-                explicit != null && (img.rating == 0 || img.rating == img.exifData?.rating) -> img.copy(rating = explicit)
+                // The photographer decided since the snapshot was read (a cleared 0 included): theirs stays.
+                img.ratingDecided -> img
+                explicit != null && (img.rating == 0 || img.rating == img.exifData?.rating) ->
+                    img.copy(rating = explicit, ratingDecided = true)
                 img.rating == 0 && fallback != 0 -> img.copy(rating = fallback)
                 else -> img
             }
