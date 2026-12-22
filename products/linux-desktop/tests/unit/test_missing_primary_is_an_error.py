@@ -86,3 +86,14 @@ def test_a_copy_of_a_vanished_photo_tells_the_user_and_persists_no_copied_mark(t
     assert not CopyDecisionStore(tmp_path / "config" / "copy-decisions.json").folder_entries(
         vm.current_folder
     )
+
+
+@pytest.mark.parametrize("operation", ["move_candidate", "copy_candidate"])
+def test_transfer_of_a_broken_link_raises(tmp_path, operation):
+    """The link is there, the photo behind it is not: nothing can be filed, so nothing is claimed."""
+    link = tmp_path / "IMG_1.JPG"
+    link.symlink_to(tmp_path / "gone.JPG")
+    candidate = CandidatePhoto(primary_path=link)
+    with pytest.raises(FileCullingError):
+        getattr(FileCullingManager(), operation)(candidate, tmp_path)
+    assert link.is_symlink()

@@ -91,6 +91,8 @@ def _resolve_bundle_destinations(
     """
     _require_primary_present(candidate)
     existing_sources = [src for src in candidate.all_paths if src.exists()]
+    if candidate.primary_path not in existing_sources:  # a link whose photo is gone
+        raise FileCullingError("the file is no longer in the folder")
 
     base_stem = candidate.stem
     display_map = name_resolver.names_in(dest_dir) if name_resolver is not None else {}
