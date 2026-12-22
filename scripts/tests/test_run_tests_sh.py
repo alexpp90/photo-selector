@@ -431,6 +431,31 @@ class RunTestsScopedLocalGatesTest(_MirrorHarness):
         self.assertEqual(self.rows(root)["lab tooling tests"][0], "PASS")
 
 
+class RunBoundedKeepsTheResultsTest(unittest.TestCase):
+    """The watchdog of a short gate must not run the script's EXIT trap, which deletes the results."""
+
+    def test_stopping_the_watchdog_never_deletes_the_results_file(self):
+        script = (Path(__file__).resolve().parents[1] / "run_tests.sh").read_text(encoding="utf-8")
+        body = script[script.index("run_bounded() {"):]
+        body = body[:body.index("\n}\n") + 3]
+        # A watchdog stopped right after its fork is a race, so many short gates are run.
+        loop = body + """
+GATE_TIMED_OUT=false
+results="$(mktemp)"
+trap 'rm -f "$results"' EXIT
+i=0; lost=0
+while [ $i -lt 300 ]; do
+    run_bounded true
+    [ -e "$results" ] || { lost=$((lost + 1)); : > "$results"; }
+    i=$((i + 1))
+done
+echo "lost=$lost"
+"""
+        done = subprocess.run(["bash", "-uo", "pipefail", "-c", loop], capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.stdout.strip(), "lost=0")
+        self.assertEqual(done.stderr, "", "stopping the watchdog must stay silent")
+
+
 class RunTestsSelectionAndBoundTest(_MirrorHarness):
     """Which gates a bare run selects (CI_PARITY.md), and the local time bound."""
 
