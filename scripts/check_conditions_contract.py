@@ -6,8 +6,8 @@ storage, session length); every product's scale tests read their sizes from it
 (docs/shared/USAGE_CONDITIONS.md). This gate checks that:
 
 * the contract is well-formed: the three folder sizes rise (typical < pr < stress), the PR size
-  splits evenly by the growth factor, the growth ratio sits between linear and quadratic, and
-  every range is a rising pair;
+  splits evenly by the growth factor, the growth ratio sits between linear and quadratic, the
+  per-event ratio between constant and linear, and every range is a rising pair;
 * every product listed under `consumers` has at least one test file that reads the contract.
   A product adds itself to `consumers` in the PR that lands its first scale test, so the check
   switches on per product.
@@ -69,6 +69,9 @@ def problems(contract: dict) -> list[str]:
         out.append(f"folder_sizes.pr ({counts[1]}) must split evenly by growth_check.factor ({factor})")
     if not isinstance(ratio, (int, float)) or isinstance(factor, int) and not factor < ratio < factor * factor:
         out.append("growth_check.max_ratio must lie strictly between linear (factor) and quadratic (factor²)")
+    per_event = growth.get("per_event_max_ratio")
+    if not isinstance(per_event, (int, float)) or isinstance(factor, int) and not 1 < per_event < factor:
+        out.append("growth_check.per_event_max_ratio must lie strictly between constant (1) and linear (factor)")
     for section in ("files", "storage", "sessions"):
         entries = contract.get(section)
         if not isinstance(entries, list) or not entries:

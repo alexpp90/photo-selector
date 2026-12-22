@@ -38,6 +38,14 @@ The single source of truth is the machine-readable
    their chunk size, and two Jackpix defects showed only at 10,000 photos. Machines differ; ratios on one machine do not.
    Absolute budgets (time to first photo, main-thread time per navigation) are measured on the
    reference devices in the release run.
+   **One event, constant cost** (since 2026-12-22). Work done once per folder may grow with
+   the folder; work done per swipe or key press may not, or a large folder makes every swipe slow
+   while the rule above still passes (100 swipes that each scan the folder cost 4 times as much at
+   4N). A test that times such events in a folder that stays the same fails above
+   `growth_check.per_event_max_ratio` (2). One event takes less than a millisecond, so the test
+   times a series of them (100) and keeps the shortest series of at least two attempts per size.
+   An event that changes the folder (a
+   move, a delete) rewrites the list and stays under `max_ratio`. Jackpix asserts it for swipes.
 3. **A test declares the scale it runs at.** A comment `Scale: pr`, `Scale: stress` or
    `Scale: <photos>` inside the test (or its docstring) tells the requirement checker which
    figure the test covers. A requirement that states a folder size, a speed or a memory figure

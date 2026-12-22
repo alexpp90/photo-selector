@@ -156,9 +156,9 @@ fun PhoneModeScreen(
     trashViewModel: SystemTrashViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    // A pass over the whole folder: computed when the photo lists change, never per recomposition
-    // (every page settle and EXIF read recomposes this screen).
-    val rawCompanionUris = remember(uiState.images, uiState.allImages) { uiState.rawCompanionUris }
+    // A pass over the whole folder: computed when the unfiltered list changes, never per swipe
+    // (every page settle recomposes this screen, and every EXIF read replaces `images`).
+    val rawCompanionUris = remember(uiState.allImages) { uiState.rawCompanionUris }
     val selectionState by selectionViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = MaterialTheme.colorScheme

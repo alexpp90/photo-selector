@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Fixed
+- A swipe costs the same in a folder of any size. In very large folders each swipe did work that grew with the number of photos.
 - Share and Open with in the Selection viewer now share or open the photo on screen, from the long-press menu and from TalkBack actions; before, they closed the menu and did nothing.
 - Settings radio rows are 48 dp tall, upper-cased labels follow the language of the device, and the theme no longer crashes when its context is wrapped.
 - A move that has to copy the photo (to another volume, or onto a taken name) now makes sure the copy is written to the storage before the original is removed; if that fails the original stays and the move is reported as not done.

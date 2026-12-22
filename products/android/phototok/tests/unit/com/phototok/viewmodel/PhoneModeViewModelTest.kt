@@ -3201,6 +3201,43 @@ class PhoneModeViewModelTest {
         assertTrue(favourites.snapshot.value.favourites.isEmpty())
     }
 
+    /** What travels with a photo is looked up in an index of the folder: it must follow every change of the folder. */
+    @Test
+    @Requirement("REQ-TOK-ARCH.24", "REQ-TOK-ARCH.07")
+    fun `a RAW that arrives late, or comes back with an undo, still travels with its JPEG`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(
+            moveRelatedFiles = true,
+            fileTypeFilter = com.phototok.domain.FileTypeFilter.ALL,
+        )
+        val jpg = image("IMG_001.jpg", 30)
+        val arw = image("IMG_001.arw", 20)
+        val other = image("IMG_002.jpg", 10)
+        val (viewModel, favourites) = favouritesViewModel(com.phototok.data.repository.FakeMediaStoreFavourites(index = emptyMap()))
+        val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
+        every { imageRepository.discoverImages(any()) } returns discovery
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        fun toggled(): Set<String> {
+            viewModel.toggleCurrentFavourite()
+            return favourites.snapshot.value.favourites.toSet()
+        }
+
+        discovery.emit(listOf(jpg, other))
+        advanceUntilIdle()
+        assertEquals(setOf(jpg.uri), toggled())
+        assertEquals(emptySet<String>(), toggled())
+
+        discovery.emit(listOf(jpg, other, arw))
+        advanceUntilIdle()
+        assertEquals("the RAW of a later batch", setOf(jpg.uri, arw.uri), toggled())
+        assertEquals(emptySet<String>(), toggled())
+
+        viewModel.requestDelete()
+        assertEquals("the photo now on screen travels alone", setOf(other.uri), toggled())
+        assertEquals(emptySet<String>(), toggled())
+        viewModel.revertDelete()
+        assertEquals("both files are back", setOf(jpg.uri, arw.uri), toggled())
+    }
+
     @Test
     fun `opening a folder shows favourites set in another app`() = runTest {
         val a = image("a.jpg", 20)
