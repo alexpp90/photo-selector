@@ -141,7 +141,7 @@ class DebriefScreenTest {
         scan = mockk(relaxed = true) { every { this@mockk(any(), any()) } returns flowOf(ScanProgress(photos.size, photos.size, "", emptyMap())) }
         selector = fitSelectorViewModel(context, appScope, FitSelectorSettings(), photos, scanImagesUseCase = scan).also { viewModels += it }
         if (scanFirst) selector.startScan()
-        learn = LearnViewModel(repo).also { viewModels += it }
+        learn = LearnViewModel(repo, kotlinx.coroutines.Dispatchers.Unconfined).also { viewModels += it }
         val composition = LearnCompositionViewModel(mockk(relaxed = true)).also { viewModels += it }
         rule.setContent {
             if (shown.value) {

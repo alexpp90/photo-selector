@@ -99,7 +99,7 @@ class RatingNavigationStressTest {
         coEvery { getScore(any()) } returns null
     }
     private val metadataWriter: MetadataWriter = mockk(relaxed = true) {
-        coEvery { writeRating(any(), any()) } returns Result.success(Unit)
+        coEvery { writeRating(any(), any()) } returns Result.success(null)
         coEvery { recoverInterruptedWrites(any(), any()) } returns com.photoselectortoolbox.data.metadata.RatingRecovery.NONE
     }
 

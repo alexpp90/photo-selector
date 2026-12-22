@@ -80,7 +80,37 @@ class DuplicatesViewModel @Inject constructor(
     private var scanned: Map<String, ImageItem> = emptyMap()
 
     /** A held delete and its journal write, which records the identity each file had. */
-    private class Held(val delete: HeldDuplicateDelete, val identities: Deferred<Map<String, FileIdentity>>)
+    private class Held(
+        val delete: HeldDuplicateDelete,
+        val identities: Deferred<Map<String, FileIdentity>>,
+        /** The copies (primary files) this delete took out of the list. */
+        val copyUris: Set<String>,
+    )
+
+    /** The duplicate groups the scan reported so far, before anything is hidden from them. */
+    private var rawGroups: List<DuplicateGroup> = emptyList()
+
+    /**
+     * Every copy deleted on this screen since the list was scanned, held or already on disk. A scan
+     * still reports them in later batches, so they stay out of every list built from [rawGroups].
+     */
+    private val deletedHere = mutableSetOf<String>()
+
+    /** Files the cull (or this screen) has journalled as deleted and not yet on disk, undoable. */
+    private val journalHeld = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Files this screen journalled itself, until its commit or its undo has finished with them. */
+    private val ownJournalled = MutableStateFlow<Set<String>>(emptySet())
+
+    /** [rawGroups] without the copies deleted here or held by the cull. */
+    private fun visibleGroups(): List<DuplicateGroup> =
+        HeldDuplicateDeletes.remainingGroups(rawGroups, deletedHere + (journalHeld.value - ownJournalled.value))
+
+    private fun DuplicatesUiState.withVisibleGroups(): DuplicatesUiState {
+        val groups = visibleGroups()
+        val files = groups.flatMap { it.files }.toSet()
+        return copy(duplicateGroups = groups, selectedForDeletion = selectedForDeletion.filterTo(mutableSetOf()) { it in files })
+    }
 
     /** The held deletes, newest last ([HeldDuplicateDeletes]). Main-thread state, like [_uiState]. */
     private var held: List<Held> = emptyList()
@@ -88,10 +118,22 @@ class DuplicatesViewModel @Inject constructor(
     /** The commits started so far: a scan waits for them, so it never lists a copy being deleted. */
     private val commits = mutableListOf<Job>()
 
+    init {
+        // A copy the cull holds back counts as gone here, and is back when the cull undoes its delete.
+        viewModelScope.launch {
+            settingsRepository.pendingDeleteJournal.collect { journal ->
+                journalHeld.value = journal
+                _uiState.update { it.withVisibleGroups() }
+            }
+        }
+    }
+
     fun selectFolder(uri: Uri) {
         scanJob?.cancel()
         // Another folder (or the same one again) is a new list: what was held is deleted now.
         commitHeldDeletes()
+        rawGroups = emptyList()
+        deletedHere.clear()
         viewModelScope.launch {
             val folderName = imageRepository.openFolder(context, uri)
             // A durable holder, or the next reference sync releases the grant mid-use.
@@ -131,6 +173,8 @@ class DuplicatesViewModel @Inject constructor(
         // A new scan lists what is on disk, so the held copies must be gone first.
         commitHeldDeletes()
         scanJob = viewModelScope.launch {
+            rawGroups = emptyList()
+            deletedHere.clear()
             _uiState.update {
                 it.copy(
                     isScanning = true,
@@ -182,11 +226,12 @@ class DuplicatesViewModel @Inject constructor(
                         text(R.string.label_analyzing)
                     }
 
+                    rawGroups = progress.groups
                     _uiState.update {
                         it.copy(
                             scanProgress = fraction,
                             statusText = statusText,
-                            duplicateGroups = progress.groups
+                            duplicateGroups = visibleGroups(),
                         )
                     }
                 }
@@ -276,15 +321,17 @@ class DuplicatesViewModel @Inject constructor(
         )
         // UNDISPATCHED: the journal lock is taken before this returns, so an undo or a commit
         // that follows at once waits for the entries to be written.
+        ownJournalled.update { it + files.map { file -> file.uri } }
+        deletedHere += selected
         val identities = appScope.async(start = CoroutineStart.UNDISPATCHED) { heldDeletes.hold(files) }
         val overflow = HeldDuplicateDeletes.push(held.map { it.delete }, delete).second.size
         val evicted = held.take(overflow)
-        held = held.drop(overflow) + Held(delete, identities)
+        held = held.drop(overflow) + Held(delete, identities, selected)
         evicted.forEach(::commit)
 
         _uiState.update {
             it.copy(
-                duplicateGroups = HeldDuplicateDeletes.remainingGroups(it.duplicateGroups, selected),
+                duplicateGroups = visibleGroups(),
                 selectedForDeletion = emptySet(),
                 // The held-delete bar says it; the status line would say it twice.
                 statusText = UiText.Empty,
@@ -298,17 +345,20 @@ class DuplicatesViewModel @Inject constructor(
     fun undoDelete() {
         val last = held.lastOrNull() ?: return
         held = held.dropLast(1)
+        deletedHere -= last.copyUris
+        val uris = last.delete.files.map { it.uri }
         appScope.launch {
-            journalled(last)
-            heldDeletes.release(last.delete.files.map { it.uri })
+            try {
+                journalled(last)
+                heldDeletes.release(uris)
+            } finally {
+                ownJournalled.update { it - uris.toSet() }
+            }
         }
         val next = held.lastOrNull()
         _uiState.update {
-            it.copy(
-                duplicateGroups = last.delete.groupsBefore,
-                selectedForDeletion = last.delete.selectionBefore,
-                undoableDeleteCount = next?.delete?.copies ?: 0,
-            )
+            it.copy(selectedForDeletion = last.delete.selectionBefore, undoableDeleteCount = next?.delete?.copies ?: 0)
+                .withVisibleGroups()
         }
     }
 
@@ -349,7 +399,12 @@ class DuplicatesViewModel @Inject constructor(
 
     private fun commit(h: Held) {
         val job = appScope.launch {
-            val outcome = heldDeletes.commit(h.delete.files.map { it.uri }, journalled(h))
+            val uris = h.delete.files.map { it.uri }
+            val outcome = try {
+                heldDeletes.commit(uris, journalled(h))
+            } finally {
+                ownJournalled.update { it - uris.toSet() }
+            }
             val notDeleted = outcome.failed + outcome.kept
             if (notDeleted.isEmpty()) return@launch
             val names = notDeleted.joinToString { Uri.parse(it).lastPathSegment?.substringAfterLast('/') ?: it }
@@ -367,11 +422,14 @@ class DuplicatesViewModel @Inject constructor(
 
     /** [selected] less, for every group that would lose all its copies, the first copy. */
     private fun keepingOneCopyPerGroup(selected: Set<String>): Set<String> {
-        val spared = _uiState.value.duplicateGroups
+        val groups = _uiState.value.duplicateGroups
+        val offered = groups.flatMapTo(mutableSetOf()) { it.files }
+        val spared = groups
             .filter { group -> group.files.all { it in selected } }
             .map { it.files.first() }
             .toSet()
-        return selected - spared
+        // Only copies still offered: one the cull holds back is gone already.
+        return selected.filterTo(mutableSetOf()) { it in offered && it !in spared }
     }
 
     fun clearError() {

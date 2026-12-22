@@ -9,12 +9,14 @@ import com.photoselectortoolbox.data.repository.LearnRepository
 import com.photoselectortoolbox.domain.learn.CompletedScan
 import com.photoselectortoolbox.domain.learn.LearnSession
 import com.photoselectortoolbox.domain.learn.LearnState
+import com.photoselectortoolbox.di.DefaultDispatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.photoselectortoolbox.domain.learn.CameraClass
 import com.photoselectortoolbox.domain.learn.CameraId
 import com.photoselectortoolbox.domain.learn.DebriefBuilder
 import com.photoselectortoolbox.domain.learn.DebriefCard
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,9 +31,10 @@ import kotlinx.coroutines.flow.asStateFlow
 @HiltViewModel
 class LearnViewModel @Inject constructor(
     repository: LearnRepository,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
-    private val session = LearnSession(repository, viewModelScope)
+    private val session = LearnSession(repository, viewModelScope, defaultDispatcher)
 
     val state: StateFlow<LearnState> = session.state
 
