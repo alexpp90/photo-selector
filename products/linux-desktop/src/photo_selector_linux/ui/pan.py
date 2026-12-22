@@ -42,6 +42,32 @@ def focus_value(fraction: float, lower: float, upper: float, page: float) -> flo
     return max(lower, min(top, lower + clamp01(fraction) * (upper - lower) - page / 2.0))
 
 
+def dragged_value(start: float, offset: float, lower: float, upper: float, page: float) -> float:
+    """The scroll value after the pointer dragged the photo by ``offset`` pixels: the photo follows
+    the pointer, so the view moves the other way, and stops at the photo's edge."""
+    top = max(lower, upper - page)
+    return max(lower, min(top, start - offset))
+
+
+def pointer_focus(x: float, y: float, width: float, height: float, aspect: Optional[float]) -> Tuple[float, float]:
+    """Where in the photo (0..1 of its width and height) the pointer is, for a photo shown fitted
+    and centred in an area of ``width`` x ``height`` (``aspect`` = photo width / height).
+
+    The bars beside or above a photo that does not fill the area count as its nearest edge. Without
+    a size the centre is returned; without an aspect the photo is taken to fill the area.
+    """
+    if width <= 0 or height <= 0:
+        return CENTRE
+    if not aspect or aspect <= 0:
+        return (clamp01(x / width), clamp01(y / height))
+    if width / height > aspect:
+        shown_w, shown_h = height * aspect, height
+    else:
+        shown_w, shown_h = width, width / aspect
+    left, top = (width - shown_w) / 2.0, (height - shown_h) / 2.0
+    return (clamp01((x - left) / shown_w), clamp01((y - top) / shown_h))
+
+
 class PanGroup:
     """The scrolled windows of the 100 % panes on screen, kept at one linked position."""
 
@@ -52,6 +78,7 @@ class PanGroup:
         self.focus: Optional[Tuple[float, float]] = None
         self._views: List[Any] = []
         self._applying = False
+        self._drag_start: Optional[Tuple[float, float]] = None
 
     def reset(self) -> None:
         self.pan = CENTRE
@@ -124,6 +151,27 @@ class PanGroup:
                 self._apply_to(view)
         finally:
             self._applying = False
+
+    def drag_begin(self) -> bool:
+        """Remember where the lead pane stands; False without a pane."""
+        if not self._views:
+            return False
+        lead = self._views[0]
+        self._drag_start = (lead.get_hadjustment().get_value(), lead.get_vadjustment().get_value())
+        return True
+
+    def drag_to(self, dx: float, dy: float) -> None:
+        """The pointer has dragged the photo by ``(dx, dy)`` since ``drag_begin``: move the lead pane
+        (inside the photo's edges) and the others with it."""
+        if not self._views or self._drag_start is None:
+            return
+        lead = self._views[0]
+        for adj, start, offset in (
+            (lead.get_hadjustment(), self._drag_start[0], dx),
+            (lead.get_vadjustment(), self._drag_start[1], dy),
+        ):
+            adj.set_value(dragged_value(start, offset, adj.get_lower(), adj.get_upper(), adj.get_page_size()))
+        self._take_from(lead)
 
     def step(self, dx: int, dy: int) -> bool:
         """Move the active view by 20 % of its viewport and the others with it; False without a view."""

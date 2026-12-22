@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Ubuntu 24.04 LTS (GNOME 46) joins Debian 13 as an APT suite (`noble` beside `trixie`, the same package): the one-line `setup.sh` chooses by your release's codename. CI runs the tests and installs the package on both releases' own GTK and Libadwaita.
+- **Double-click** a photo to zoom to 100 % at the point you clicked, and double-click again to return to Fit. While zoomed, **drag** with the mouse or touchpad to pan; the photos of 2-Up and 3-Up move together and stop at the photo's edge.
 
 ### Changed
 - The window follows the system light or dark preference; the canvas where photos are judged stays dark in both. The window can no longer be made smaller than 800 x 560.
