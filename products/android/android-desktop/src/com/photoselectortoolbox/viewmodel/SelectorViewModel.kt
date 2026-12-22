@@ -927,6 +927,7 @@ class SelectorViewModel @Inject constructor(
                 if (res.isFailure && uri.scheme == "content") {
                     res = metadataWriter.writeRating(context, uri, rating)
                 }
+                res.getOrNull()?.let { sidecar -> _uiState.update { it.withCompanion(photo.uri, sidecar) } }
                 if (res.isFailure) {
                     // The rating is kept in the app (Room); say that the file did not get it.
                     val reason = (res.exceptionOrNull() as? com.photoselectortoolbox.data.metadata.RatingWriteException)?.reason
