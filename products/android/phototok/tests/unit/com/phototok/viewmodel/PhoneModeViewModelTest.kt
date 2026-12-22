@@ -3293,4 +3293,97 @@ class PhoneModeViewModelTest {
         advanceUntilIdle()
         assertEquals("a folder with photos says nothing about videos", 0, viewModel.uiState.value.hiddenVideoCount)
     }
+
+    // ── Card choices wait for transfers still running (data safety) ───────
+
+    @Test
+    fun `delete all deletes nothing while a copy off the card is still running`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        coEvery { imageRepository.deleteImage(any()) } returns true
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+
+        viewModel.addToCollection()
+        assertEquals(1, viewModel.uiState.value.pendingTransfers)
+        assertFalse("Delete all is not offered while a copy runs", viewModel.uiState.value.cardClearReady)
+
+        viewModel.confirmClearEntireCard()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { imageRepository.deleteImage(any()) }
+        assertEquals(0, viewModel.uiState.value.cardClearStep)
+
+        gate.complete(FileOperationResult.success("content://photos/a.jpg", null))
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.pendingTransfers)
+        assertTrue(viewModel.uiState.value.cardClearReady)
+        viewModel.confirmClearEntireCard()
+        advanceUntilIdle()
+        coVerify(exactly = 2) { imageRepository.deleteImage(any()) }
+    }
+
+    @Test
+    fun `keep all says safe to unplug only once the copies are done`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+        viewModel.openCardDoneSheet()
+        viewModel.addToCollection()
+
+        viewModel.keepAllFilesOnCard()
+        assertNull("no unplug message while a copy runs", viewModel.uiState.value.lastActionFeedback)
+        assertTrue("the sheet stays", viewModel.uiState.value.showCardDoneSheet)
+
+        gate.complete(FileOperationResult.success("content://photos/a.jpg", null))
+        advanceUntilIdle()
+        viewModel.keepAllFilesOnCard()
+        assertEquals(UiText.of(R.string.snackbar_safe_to_unplug), viewModel.uiState.value.lastActionFeedback?.message)
+    }
+
+    @Test
+    fun `an empty card does not say safe to unplug while a move is still running`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(collectionAction = CollectionAction.MOVE)
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.moveImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20))
+        viewModel.addToCollection()
+        assertTrue(viewModel.uiState.value.cardClearTargets.isEmpty())
+
+        viewModel.confirmClearEntireCard()
+        assertNull(viewModel.uiState.value.lastActionFeedback)
+        assertFalse(viewModel.uiState.value.cardClearComplete)
+    }
+
+    @Test
+    fun `a running copy still holds the card choices after a folder switch, and a throwing copy releases them`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+        viewModel.addToCollection()
+        every { imageRepository.discoverImages(any()) } returns flowOf(listOf(image("x.jpg", 5)))
+        viewModel.selectSourceFolder(Uri.parse("content://tree/other"))
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.pendingTransfers)
+        assertFalse(viewModel.uiState.value.cardClearReady)
+
+        gate.completeExceptionally(java.io.IOException("boom"))
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.pendingTransfers)
+        assertTrue(viewModel.uiState.value.cardClearReady)
+    }
+
+    @Test
+    fun `delete rejects waits for a running copy`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10), image("c.jpg", 5))
+        viewModel.addToCollection()
+        viewModel.confirmDelete(dontAskAgain = false)
+        assertNotNull(viewModel.uiState.value.pendingDelete)
+
+        viewModel.deleteQueuedRejectsOnCard()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { imageRepository.deleteImage(any()) }
+        assertNotNull("the rejects stay queued", viewModel.uiState.value.pendingDelete)
+    }
 }

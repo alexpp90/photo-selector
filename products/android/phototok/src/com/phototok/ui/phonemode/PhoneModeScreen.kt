@@ -312,6 +312,7 @@ fun PhoneModeScreen(
             showDeleteRejects = uiState.undoStack.isNotEmpty() || uiState.pendingDelete != null,
             clearReady = uiState.cardClearReady,
             clearFileCount = uiState.cardClearFileCount,
+            transfersRunning = uiState.pendingTransfers > 0,
             onKeepAll = viewModel::keepAllFilesOnCard,
             onDeleteRejects = viewModel::deleteQueuedRejectsOnCard,
             onDeleteAll = {

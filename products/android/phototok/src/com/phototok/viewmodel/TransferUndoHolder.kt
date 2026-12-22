@@ -376,6 +376,9 @@ internal class TransferUndoHolder(
             feed.removeImagesFromLists(targets.map { it.uri }.toSet())
         }
 
+        // Counted before the launch and released in `finally`, so the card choices see it at once
+        // and a cancelled or failed transfer cannot leave them waiting.
+        _uiState.update { it.copy(pendingTransfers = it.pendingTransfers + 1) }
         appScope.launch {
             try {
                 val sortingEnabled = settingsRepository.sortingEnabled.first()
@@ -493,6 +496,8 @@ internal class TransferUndoHolder(
                         lastActionFeedback = ActionFeedback(UiText.of(R.string.error_transfer_failed), isError = true),
                     )
                 }
+            } finally {
+                _uiState.update { it.copy(pendingTransfers = (it.pendingTransfers - 1).coerceAtLeast(0)) }
             }
         }
     }
@@ -748,6 +753,8 @@ internal class TransferUndoHolder(
 
     /** Option 1 (default): Keep all files on card. */
     fun keepAllFilesOnCard() {
+        // A copy still running means the photo exists only on the card: no "safe to unplug" yet.
+        if (_uiState.value.pendingTransfers > 0) return
         _uiState.update {
             it.copy(
                 showCardDoneSheet = false,
@@ -759,6 +766,8 @@ internal class TransferUndoHolder(
 
     /** Option 2: Delete only the photos swiped left during this session. */
     fun deleteQueuedRejectsOnCard() {
+        // A queued reject may be a photo whose copy is still being written: wait for the copy.
+        if (_uiState.value.pendingTransfers > 0) return
         finalizePendingDelete()
         _uiState.update {
             it.copy(
@@ -792,6 +801,8 @@ internal class TransferUndoHolder(
         val state = _uiState.value
         if (state.isDiscovering || state.isLoading) return
         if (state.cardClearProgress != null) return
+        // Copies and moves still running: their sources must not go, and an empty feed is not an empty card yet.
+        if (state.pendingTransfers > 0) return
         val toDelete = state.cardClearTargets
         if (toDelete.isEmpty()) {
             _uiState.update {

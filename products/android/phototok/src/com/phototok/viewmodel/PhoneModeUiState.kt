@@ -120,6 +120,13 @@ data class PhoneModeUiState(
     val cardClearComplete: Boolean = false,
     /** Delete all's progress while it runs (`cardClearStep == 3`), shown by the progress sheet; null otherwise. */
     val cardClearProgress: CardClearProgress? = null,
+    /**
+     * Copies and moves launched by swipes that have not finished yet (they run on the application
+     * scope, so a folder switch does not end them). The card's choices that end in "safe to unplug"
+     * or in deleting files wait until this is 0: a photo whose copy is still running exists only
+     * on the card.
+     */
+    val pendingTransfers: Int = 0,
     /** Favourite request (`createFavoriteRequest`) for the UI to launch once (`U-17`). */
     val pendingIntentSenderRequest: FavouriteSyncRequest? = null,
     /** Pro mode on? The settings above are already the effective (gated) values. */
@@ -157,8 +164,8 @@ data class PhoneModeUiState(
      */
     val collectionLabel: String get() = selectionSubfolderName
 
-    /** Delete all is offered once the scan has finished: a count taken mid-scan would be too small. */
-    val cardClearReady: Boolean get() = !isDiscovering && !isLoading && allImages.isNotEmpty()
+    /** Delete all is offered once the scan has finished (a count taken mid-scan would be too small) and no copy or move is still running. */
+    val cardClearReady: Boolean get() = !isDiscovering && !isLoading && allImages.isNotEmpty() && pendingTransfers == 0
 
     /**
      * The format filter that hides every photo of the open folder, or null. The landing then says
