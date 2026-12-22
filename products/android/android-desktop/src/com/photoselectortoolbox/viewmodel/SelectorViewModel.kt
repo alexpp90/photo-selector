@@ -488,7 +488,7 @@ class SelectorViewModel @Inject constructor(
                 sessionKeptFiles = emptyMap(),
                 doneSelection = null,
                 doneSelectionChecking = false,
-                filingsInFlight = 0,
+                filingsInFlight = emptySet(),
             )
         }
     }
@@ -1496,7 +1496,7 @@ class SelectorViewModel @Inject constructor(
                 performedFilingAction = if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY,
             // The photo, its companions and the folder they went to (decision #33 (1)); the
             // hint card names the same folder through `filingFolderName`.
-            ).withFilingStarted().withFilingSnackbar(if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY, currentItem)
+            ).withFilingStarted(sourceUri).withFilingSnackbar(if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY, currentItem)
         }
         onFrameChanged()
         // The card this transfer showed. Its UNDO is offered only while that card is still the
@@ -1579,7 +1579,7 @@ class SelectorViewModel @Inject constructor(
                 }
             } else if (result?.partial == true) {
                 if (stillOpen()) {
-                    rollbackFiling(edit.action, edit.slots)
+                    rollbackFiling(edit.action, edit.slots, sourceUri)
                     val folder = FilingAction.selectionFolderOrDefault(_uiState.value.filingFolderName)
                     reportError(text(R.string.error_copied_original_kept, folder))
                 }
@@ -1613,7 +1613,7 @@ class SelectorViewModel @Inject constructor(
                     copiesOfSurvivingOriginals = result.copiesOfSurvivingOriginals,
                 )?.let { pushFilingUndo(it, folderUri, snackbarOffersUndo = false) }
             } else if (stillOpen()) {
-                rollbackFiling(edit.action, edit.slots)
+                rollbackFiling(edit.action, edit.slots, sourceUri)
                 Log.w("SelectorViewModel", "$action failed: ${result?.error}")
                 // A refusal for lack of space says what it needs; other causes stay in the log (FD-UX-4).
                 val failed = text(if (action == CurationAction.COPY) R.string.error_copy_failed else R.string.error_move_failed)
@@ -1648,10 +1648,10 @@ class SelectorViewModel @Inject constructor(
         }
     }
 
-    private fun rollbackFiling(action: CurationAction, slots: List<ImageSlot>) {
+    private fun rollbackFiling(action: CurationAction, slots: List<ImageSlot>, photoUri: String) {
         _uiState.update { state ->
             val restored = OptimisticEdits.rollback(state.listState, action, slots)
-            state.withRestored(restored).withFilingEnded().copy(snackbarUndoAvailable = false)
+            state.withRestored(restored).withFilingEnded(photoUri).copy(snackbarUndoAvailable = false)
         }
     }
 

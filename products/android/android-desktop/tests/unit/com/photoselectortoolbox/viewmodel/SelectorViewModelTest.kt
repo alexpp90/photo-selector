@@ -1316,12 +1316,12 @@ class SelectorViewModelTest {
             ),
         ).safeToFormatLine
 
-        assertEquals(1, viewModel.uiState.value.filingsInFlight)
+        assertEquals(setOf(first.uri), viewModel.uiState.value.filingsInFlight)
         assertEquals(SafeToFormatLine.Checking, lineOf(viewModel.uiState.value))
 
         gate.complete(Unit)
 
-        assertEquals(0, viewModel.uiState.value.filingsInFlight)
+        assertTrue(viewModel.uiState.value.filingsInFlight.isEmpty())
         assertEquals(SafeToFormatLine.Safe, lineOf(viewModel.uiState.value))
     }
 
@@ -1334,7 +1334,7 @@ class SelectorViewModelTest {
 
         viewModel.moveToSelection()
 
-        assertEquals(0, viewModel.uiState.value.filingsInFlight)
+        assertTrue(viewModel.uiState.value.filingsInFlight.isEmpty())
         assertTrue(viewModel.uiState.value.sessionKeptFiles.isEmpty())
         assertEquals(0, viewModel.uiState.value.sessionMovedCount)
     }

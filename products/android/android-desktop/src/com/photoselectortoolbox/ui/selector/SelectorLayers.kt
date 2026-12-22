@@ -32,7 +32,7 @@ internal data class SelectorLayers(
     val cloudScanConfirmation: Boolean = false,
     val uncompletedDeletions: Boolean = false,
 ) {
-    /** A sheet, menu or dialog that swallows every shortcut but Escape; the fullscreen viewer and context menu do not (see [windowOverlayOpen]). */
+    /** A sheet, menu or dialog that takes every key but Escape. The fullscreen viewer and the context menu do too; the key handler asks for those two itself. */
     val sheetOpen: Boolean
         get() = scanSheet || guide || goToPhoto || sortMenu || moreMenu || deleteConfirmation || cloudScanConfirmation || uncompletedDeletions
 

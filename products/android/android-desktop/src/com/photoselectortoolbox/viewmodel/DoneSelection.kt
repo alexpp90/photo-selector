@@ -28,10 +28,10 @@ internal object DoneSelection {
         checking: Boolean,
         selection: SelectionFolderState?,
         /** Copies and moves not finished yet: their files are not in [keptFiles] or the Selection. */
-        filingsInFlight: Int = 0,
+        filingInFlight: Boolean = false,
     ): SafeToFormatLine? {
-        if (sourceKind != SourceKind.REMOVABLE || (keptFiles.isEmpty() && filingsInFlight == 0)) return null
-        if (checking || filingsInFlight > 0) return SafeToFormatLine.Checking
+        if (sourceKind != SourceKind.REMOVABLE || (keptFiles.isEmpty() && !filingInFlight)) return null
+        if (checking || filingInFlight) return SafeToFormatLine.Checking
         if (selection == null || selection.onSourceVolume != false) return null
         val verdict = ImageRepositoryImpl.verifySafeToFormat(keptFiles, selection.filesByDocumentId)
         return if (verdict.isSafe) SafeToFormatLine.Safe else SafeToFormatLine.Missing(verdict.missingOrMismatchedFiles.size)
