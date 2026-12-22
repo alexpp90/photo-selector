@@ -3386,4 +3386,64 @@ class PhoneModeViewModelTest {
         coVerify(exactly = 0) { imageRepository.deleteImage(any()) }
         assertNotNull("the rejects stay queued", viewModel.uiState.value.pendingDelete)
     }
+
+    // ── The dialog acts on the photo it was opened for (data safety) ──────
+
+    @Test
+    fun `a batch arriving while the delete dialog is open does not change which photo is deleted`() = runTest {
+        val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
+        every { imageRepository.discoverImages(any()) } returns discovery
+        val viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        val first = listOf(image("old_a.jpg", 10), image("old_b.jpg", 20))
+        discovery.emit(first)
+        advanceUntilIdle()
+        assertEquals("old_b.jpg", viewModel.uiState.value.images[0].fileName)
+
+        viewModel.onSwipeLeft()
+        assertTrue(viewModel.uiState.value.confirmDeleteRequested)
+        discovery.emit(first + listOf(image("new_a.jpg", 900), image("new_b.jpg", 800)))
+        advanceUntilIdle()
+        viewModel.confirmDelete(dontAskAgain = false)
+
+        val state = viewModel.uiState.value
+        assertEquals("the photo the dialog was opened for", "old_b.jpg", state.pendingDelete?.image?.fileName)
+        assertEquals(setOf("new_a.jpg", "new_b.jpg", "old_a.jpg"), state.images.map { it.fileName }.toSet())
+    }
+
+    @Test
+    fun `when the photo is gone by the time Delete is tapped nothing else is deleted`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(collectionAction = CollectionAction.MOVE)
+        coEvery { imageRepository.moveImage(any(), any(), any(), any()) } returns true
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+        viewModel.onSwipeLeft()
+        assertTrue(viewModel.uiState.value.confirmDeleteRequested)
+        viewModel.addToCollection() // moves a.jpg away while the dialog is open
+        advanceUntilIdle()
+        assertEquals(listOf("b.jpg"), viewModel.uiState.value.images.map { it.fileName })
+
+        viewModel.confirmDelete(dontAskAgain = false)
+
+        assertNull(viewModel.uiState.value.pendingDelete)
+        assertEquals(listOf("b.jpg"), viewModel.uiState.value.images.map { it.fileName })
+    }
+
+    @Test
+    fun `opening the long-press menu freezes the order, so a later batch cannot change the photo it acts on`() = runTest {
+        val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
+        every { imageRepository.discoverImages(any()) } returns discovery
+        val viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        val first = listOf(image("old_a.jpg", 10), image("old_b.jpg", 20))
+        discovery.emit(first)
+        advanceUntilIdle()
+
+        viewModel.onActionMenuOpened()
+        discovery.emit(first + listOf(image("new_a.jpg", 900)))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("old_b.jpg", state.images[state.currentIndex].fileName)
+        assertEquals("new_a.jpg", state.images.last().fileName)
+    }
 }

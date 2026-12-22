@@ -201,6 +201,8 @@ fun PhoneModeViewer(
     onFirstRunHint: (FirstRunHint) -> Unit = {},
     /** The file details opened for the current photo: the feed does not measure photos by default. */
     onFileDetailsOpened: () -> Unit = {},
+    /** The long-press menu or the details dialog opened: the feed must not re-sort under it. */
+    onActionMenuOpened: () -> Unit = {},
     /**
      * False while a swipe right cannot copy yet (a Casual card import still waiting for the phone's
      * camera folder grant): the card snaps back and no "copied" flash is played for nothing.
@@ -429,6 +431,7 @@ fun PhoneModeViewer(
                         true
                     },
                     CustomAccessibilityAction(detailsLabel) {
+                        onActionMenuOpened()
                         showFileDetailsDialog = true
                         true
                     },
@@ -476,6 +479,7 @@ fun PhoneModeViewer(
                     if (!readOnly) onFirstRunHint(FirstRunHint.TAP_HUD)
                 },
                 onLongPress = {
+                    onActionMenuOpened()
                     showLongPressMenu = true
                 },
                 onSwipeLeftDelete = swipeLeft,

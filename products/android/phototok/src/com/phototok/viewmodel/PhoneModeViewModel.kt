@@ -232,6 +232,9 @@ class PhoneModeViewModel @Inject constructor(
     fun dismissReloadPrompt() = feed.dismissReloadPrompt()
     fun loadDimensionsOfCurrent() = feed.loadDimensionsOfCurrent()
 
+    /** The long-press menu or a details dialog opened for the photo on screen: the feed stops re-sorting under it. */
+    fun onActionMenuOpened() = feed.userTookOver()
+
     // ── Transfers, deletes and undo ([TransferUndoHolder]) ──
 
     fun addToCollection() = transfer.addToCollection()

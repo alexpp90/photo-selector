@@ -496,6 +496,7 @@ fun PhoneModeScreen(
                     onMoveToSelection = if (uiState.isCloudSource) null else viewModel::moveCurrentToSelection,
                     onFirstRunHint = viewModel::maybeShowFirstRunHint,
                     onFileDetailsOpened = viewModel::loadDimensionsOfCurrent,
+                    onActionMenuOpened = viewModel::onActionMenuOpened,
                     collectionReady = collectionReady,
                 )
             }

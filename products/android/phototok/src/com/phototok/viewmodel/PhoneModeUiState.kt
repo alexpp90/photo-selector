@@ -63,6 +63,8 @@ data class PhoneModeUiState(
     val directDeleteConfirmEnabled: Boolean = true,
     /** A swipe-left delete waits for the Direct Delete Confirmation dialog (REQ-TOK-GESTURE.03). */
     val confirmDeleteRequested: Boolean = false,
+    /** The photo the delete dialog was opened for, then its related files: Delete acts on exactly these. */
+    val confirmDeleteUris: List<String> = emptyList(),
     /** What that dialog says: how many of the photo's files go to the system bin, how many for good. */
     val confirmDeleteSplit: DeleteSplit = DeleteSplit.permanentOnly(1),
     val sortByOrientation: Boolean = false,

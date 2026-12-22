@@ -687,6 +687,15 @@ internal class FeedDiscoveryHolder(
 
     // ── Navigation ────────────────────────────────────────────────────────
 
+    /**
+     * The user acted on the photo on screen (delete, move, or opened a dialog or menu for it): from
+     * now on batches only append, so the photo and its index stay where they are. A dialog that
+     * outlives a batch would otherwise act on another photo.
+     */
+    fun userTookOver() {
+        userHasNavigated = true
+    }
+
     fun navigateToImage(index: Int) {
         if (index in _uiState.value.images.indices) {
             val state = _uiState.value
