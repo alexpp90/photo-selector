@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- Swipe left set to Copy or Move files into a folder named `Jackpix_LeftSwipe` instead of `PhotoTok_LeftSwipe`. An old folder stays where it is, and its photos are still not offered again.
+
 ### Fixed
 - Share and Open with in the Selection viewer now share or open the photo on screen, from the long-press menu and from TalkBack actions; before, they closed the menu and did nothing.
 - Settings radio rows are 48 dp tall, upper-cased labels follow the language of the device, and the theme no longer crashes when its context is wrapped.
