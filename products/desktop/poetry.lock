@@ -1625,24 +1625,24 @@ test = ["pytest", "ruff"]
 
 [[package]]
 name = "tqdm"
-version = "4.70.1"
+version = "4.70.2"
 description = "Fast, Extensible Progress Meter"
 optional = false
-python-versions = ">=3.8"
+python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "tqdm-4.70.1-py3-none-any.whl", hash = "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"},
-    {file = "tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4"},
+    {file = "tqdm-4.70.2-py3-none-any.whl", hash = "sha256:5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e"},
+    {file = "tqdm-4.70.2.tar.gz", hash = "sha256:ade66c02b42aad5b97ae4ac56d6a3811e1bba404be081ae325e95d510f39079c"},
 ]
 
 [package.dependencies]
 colorama = {version = "*", markers = "platform_system == \"Windows\""}
 
 [package.extras]
-discord = ["envwrap", "requests"]
+discord = ["envwrap (>=1.1,<2.0)", "requests"]
 notebook = ["ipywidgets (>=6)"]
-slack = ["envwrap", "slack-sdk"]
-telegram = ["envwrap", "requests"]
+slack = ["envwrap (>=1.1,<2.0)", "slack-sdk"]
+telegram = ["envwrap (>=1.1,<2.0)", "requests"]
 
 [[package]]
 name = "wcwidth"
@@ -1701,14 +1701,14 @@ test = ["pytest", "ruff"]
 
 [[package]]
 name = "xvfbwrapper"
-version = "0.2.38"
+version = "0.2.39"
 description = "Manage headless displays with Xvfb (X virtual framebuffer)"
 optional = false
 python-versions = ">=3.11"
 groups = ["dev"]
 files = [
-    {file = "xvfbwrapper-0.2.38-py3-none-any.whl", hash = "sha256:d51d726ff8f534445878003e319dc19656ec8d7874294ef046e5e5d101161b37"},
-    {file = "xvfbwrapper-0.2.38.tar.gz", hash = "sha256:ef0cffe656cb48f63293fec07ea8ad3feb199283f16b33acc5f3195765c2db74"},
+    {file = "xvfbwrapper-0.2.39-py3-none-any.whl", hash = "sha256:d66ebf03a3387ad45a4adffc5bd60babb40809fe252de1ecde5532e8a7d708cb"},
+    {file = "xvfbwrapper-0.2.39.tar.gz", hash = "sha256:aecabf2231eeb91271e6a4b1dc9fd6c135cbac528f4150fb501a0df59a776a40"},
 ]
 
 [extras]
