@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 - A move that has to copy the photo now makes sure the copy is written to the storage before the original is removed; if that fails the original stays and the move is reported as not done.
 
+- **Duplicates no longer offers a photo you already deleted in Cull.** A delete you can still undo in Cull counts as gone there, so deleting the other copy cannot lose both; the copy comes back if you undo. A copy you delete in Duplicates while a scan runs also stays deleted instead of reappearing with the next batch.
+- The **safe to format** line on the Done card says "Checking" while copies or moves are still running, instead of ruling on the ones that finished.
+- A sidecar (`.xmp`) a rating created now travels with its photo when you move, copy or delete it afterwards, and comes back with Undo.
+- A star rating you cleared (0) stays cleared; the rating the file still carries no longer comes back.
+- Keys no longer act on the photo behind the sidebar menu or the cloud-scan dialog, and Learn takes its keys again after the window loses and regains focus.
+- Learn builds its shoot debrief off the main thread, so a folder of thousands of photos no longer stalls the screen.
 - A star rating on a RAW or TIFF photo whose sidecar is spelled in capitals (`IMG_1.XMP`) now updates that sidecar instead of writing a second `IMG_1.CR3.xmp` beside it.
 
 ## [0.8.0] - 2026-11-13

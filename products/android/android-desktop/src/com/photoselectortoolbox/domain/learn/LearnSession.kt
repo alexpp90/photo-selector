@@ -7,6 +7,7 @@ import com.photoselectortoolbox.data.cache.TechniqueFactEntity
 import com.photoselectortoolbox.data.model.ImageItem
 import com.photoselectortoolbox.data.repository.LearnRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What Learn shows from what the scan stored and what the user did (shoot debrief SD-1b). */
 data class LearnState(
@@ -30,7 +32,9 @@ data class LearnState(
  * Learn's stored state (shoot debrief SD-1b, findings S1 and S2): the facts the scan stored for
  * the open folder, the completed lessons and the practice goal, the last two read from and
  * written through [LearnRepository], so they outlive the screen and the process. The Learn view
- * model owns one, running in its own scope ([scope]); it is kept out of `SelectorViewModel`,
+ * model owns one, running in its own scope ([scope]), which is the main thread's: the debrief and
+ * the shoot groups are built over every photo of the folder, so that work runs on [defaultDispatcher]
+ * and only the state updates come back. It is kept out of `SelectorViewModel`,
  * which is oversized and is not Learn's.
  *
  * Learn's view model is scoped to the Learn destination and sees no scan that ends while Learn is
@@ -43,6 +47,7 @@ data class LearnState(
 class LearnSession(
     private val repository: LearnRepository,
     private val scope: CoroutineScope,
+    private val defaultDispatcher: CoroutineDispatcher,
 ) {
     private val _state = MutableStateFlow(LearnState())
     val state: StateFlow<LearnState> = _state.asStateFlow()
@@ -127,7 +132,8 @@ class LearnSession(
         factsLoad = scope.launch {
             val loaded = try {
                 val facts = repository.factsFor(snapshot)
-                facts to DebriefBuilder.build(snapshot, facts, repository.cameraOverrides(), repository.shootOf(folderUri), partial)
+                val (overrides, before) = repository.cameraOverrides() to repository.shootOf(folderUri)
+                facts to withContext(defaultDispatcher) { DebriefBuilder.build(snapshot, facts, overrides, before, partial) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -157,9 +163,12 @@ class LearnSession(
             try {
                 cameras.forEach { repository.setCameraOverride(it, cameraClass) }
                 val overrides = repository.cameraOverrides()
-                val groups = ShootDebriefEngine.groups(input.photos, input.facts, CameraClassifier.withOverrides(overrides))
+                val groups = withContext(defaultDispatcher) {
+                    ShootDebriefEngine.groups(input.photos, input.facts, CameraClassifier.withOverrides(overrides))
+                }
                 repository.saveShoot(input.folderUri, groups, input.partial, nowEpochMs)
-                val debrief = DebriefBuilder.build(input.photos, input.facts, overrides, repository.shootOf(input.folderUri), input.partial)
+                val before = repository.shootOf(input.folderUri)
+                val debrief = withContext(defaultDispatcher) { DebriefBuilder.build(input.photos, input.facts, overrides, before, input.partial) }
                 _state.update { if (it.folderUri == input.folderUri) it.copy(debrief = debrief) else it }
             } catch (e: CancellationException) {
                 throw e

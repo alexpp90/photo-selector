@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
 import androidx.exifinterface.media.ExifInterface
+import com.photoselectortoolbox.data.model.CompanionFile
 import com.photoselectortoolbox.data.repository.SettingsRepository
 import com.photoselectortoolbox.di.IoDispatcher
 import kotlinx.coroutines.CancellationException
@@ -38,9 +39,13 @@ import kotlinx.coroutines.CoroutineDispatcher
  * - Per-URI serialization: concurrent writes to the same file or URI are serialized via a [Mutex].
  */
 interface MetadataWriter {
-    suspend fun writeRating(imageFile: File, rating: Int): Result<Unit>
+    /**
+     * Writes [rating] for [imageFile]. A success carries the sidecar this write created, so the
+     * caller can add it to the photo's companions; null when it only changed files that were there.
+     */
+    suspend fun writeRating(imageFile: File, rating: Int): Result<CompanionFile?>
 
-    suspend fun writeRating(context: Context, imageUri: Uri, rating: Int): Result<Unit> {
+    suspend fun writeRating(context: Context, imageUri: Uri, rating: Int): Result<CompanionFile?> {
         val file = when {
             imageUri.scheme == "file" -> imageUri.path?.let { File(it) } ?: File(imageUri.toString())
             imageUri.scheme == null -> File(imageUri.toString())
@@ -94,7 +99,7 @@ class MetadataWriterImpl internal constructor(
     private fun mutexFor(key: String): Mutex =
         uriMutexes.computeIfAbsent(key) { Mutex() }
 
-    override suspend fun writeRating(context: Context, imageUri: Uri, rating: Int): Result<Unit> =
+    override suspend fun writeRating(context: Context, imageUri: Uri, rating: Int): Result<CompanionFile?> =
         withContext(ioDispatcher) {
             val directFile = when {
                 imageUri.scheme == "file" -> imageUri.path?.let { File(it) }
@@ -107,8 +112,7 @@ class MetadataWriterImpl internal constructor(
 
             mutexFor(imageUri.toString()).withLock {
                 try {
-                    SafRatingWriter(context, validateJpegBounds).write(imageUri, rating, embedIntoPhoto = embedIntoPhotos())
-                    Result.success(Unit)
+                    Result.success(SafRatingWriter(context, validateJpegBounds).write(imageUri, rating, embedIntoPhoto = embedIntoPhotos()))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -132,7 +136,7 @@ class MetadataWriterImpl internal constructor(
             }
         }
 
-    override suspend fun writeRating(imageFile: File, rating: Int): Result<Unit> =
+    override suspend fun writeRating(imageFile: File, rating: Int): Result<CompanionFile?> =
         withContext(ioDispatcher) {
             mutexFor(imageFile.absolutePath).withLock {
                 try {
@@ -142,16 +146,19 @@ class MetadataWriterImpl internal constructor(
                         )
                     }
 
-                    when (RatingFormats.strategyFor(imageFile.name)) {
+                    val created = when (RatingFormats.strategyFor(imageFile.name)) {
                         RatingStrategy.SIDECAR -> writeSidecarRating(imageFile, rating)
                         // Off: the photo is not touched, and that is not a failure.
-                        RatingStrategy.EMBEDDED_XMP -> if (embedIntoPhotos()) writeJpegRating(imageFile, rating)
+                        RatingStrategy.EMBEDDED_XMP -> {
+                            if (embedIntoPhotos()) writeJpegRating(imageFile, rating)
+                            null
+                        }
                         RatingStrategy.UNSUPPORTED -> throw RatingWriteException(
                             RatingFormats.unsupportedMessage(imageFile.name),
                             reason = RatingFormats.unsupportedReason(imageFile.name),
                         )
                     }
-                    Result.success(Unit)
+                    Result.success(created)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to write rating to ${imageFile.absolutePath}", e)
                     Result.failure(e)
@@ -191,7 +198,7 @@ class MetadataWriterImpl internal constructor(
         }
     }
 
-    private fun writeSidecarRating(imageFile: File, rating: Int) {
+    private fun writeSidecarRating(imageFile: File, rating: Int): CompanionFile? {
         val parent = imageFile.parentFile ?: File(".")
         val targetSidecar = sidecarOf(imageFile, parent)
 
@@ -221,6 +228,8 @@ class MetadataWriterImpl internal constructor(
                 tempSidecar.delete()
             }
         }
+        if (existingContent != null) return null
+        return CompanionFile(Uri.fromFile(targetSidecar).toString(), targetSidecar.name, targetSidecar.length(), targetSidecar.lastModified())
     }
 
     /**

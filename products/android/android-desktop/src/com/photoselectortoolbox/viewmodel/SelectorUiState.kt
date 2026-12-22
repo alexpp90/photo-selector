@@ -297,10 +297,12 @@ data class SelectorUiState(
     /** The Selection folder as the Done card's lookup found it, and whether that lookup runs. */
     val doneSelection: SelectionFolderState? = null,
     val doneSelectionChecking: Boolean = false,
+    /** Photos whose copy or move started and has no result yet ([withFilingStarted], [withFilingEnded]). */
+    val filingsInFlight: Set<String> = emptySet(),
 ) {
     /** The Done card's safe-to-format line, or null for none ([DoneSelection]). */
     val safeToFormatLine: SafeToFormatLine?
-        get() = DoneSelection.line(sourceKind, sessionKeptFiles, doneSelectionChecking, doneSelection)
+        get() = DoneSelection.line(sourceKind, sessionKeptFiles, doneSelectionChecking, doneSelection, filingsInFlight.isNotEmpty())
 
     /** Whether worst-first triage has reached or passed the configured sharpness stop-line (`U-34`). */
     val hasReachedSharpnessThreshold: Boolean
