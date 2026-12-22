@@ -130,6 +130,9 @@ public final class DuplicateFinderViewModel: ObservableObject {
     private let cullingManager: FileCullingManager
     private let cloudInspector: CloudResourceInspecting
     private var scanTask: Task<Void, Never>?
+    /// The off-main decode of "Keep Highest Score"; `scoringToken` says which pass it belongs to.
+    private var scoreTask: Task<[URL: QualityScores], Never>?
+    private var scoringToken: UUID?
     private var knownPhotos: [URL: PhotoItem] = [:]
     public var onPhotoTrashed: ((URL) -> Void)?
     /// When set, a duplicate is trashed through it (the workspace's culling actor and undo stack)
@@ -313,6 +316,15 @@ public final class DuplicateFinderViewModel: ObservableObject {
     }
 
     public func cancelScan() {
+        if let scoring = scoreTask {
+            // A scoring pass over finished results: keep the groups, drop the pass.
+            scoring.cancel()
+            scoreTask = nil
+            scoringToken = nil
+            isScanning = false
+            scanState = .completed
+            return
+        }
         scanTask?.cancel()
         scanTask = nil
         isScanning = false
@@ -351,27 +363,46 @@ public final class DuplicateFinderViewModel: ObservableObject {
     }
 
     // MARK: - Automated Action: Keep Highest Score
+
+    /// Marks, in every group (or in `groupID`), all but the best-scoring file for the Trash. Files
+    /// without a score are decoded **off the main actor** (a full decode per file would freeze the
+    /// sheet); while that runs the sheet shows the scanning view with Cancel (`cancelScan()`), and
+    /// a cancelled pass marks nothing.
     public func keepHighestScore(in groupID: String? = nil) async {
+        var pending: [URL] = []
+        for group in duplicateGroups where groupID == nil || group.id == groupID {
+            guard group.entries.count > 1 else { continue }
+            pending.append(contentsOf: group.entries.filter { $0.scores == nil }.map(\.url))
+        }
+
+        var computed: [URL: QualityScores] = [:]
+        if !pending.isEmpty {
+            let token = UUID()
+            scoringToken = token
+            isScanning = true
+            scanState = .scanning(phase: "Scoring duplicates...")
+            let urls = pending
+            let task = Task.detached(priority: .userInitiated) { () -> [URL: QualityScores] in
+                DuplicateFinderViewModel.computeScores(for: urls)
+            }
+            scoreTask = task
+            computed = await task.value
+            // `cancelScan()` clears the token: the pass was cancelled and marks nothing.
+            guard scoringToken == token, !task.isCancelled else { return }
+            scoringToken = nil
+            scoreTask = nil
+            isScanning = false
+            scanState = .completed
+        }
+
+        // The groups may have changed while the files were decoded: match by group and file.
         for gIndex in duplicateGroups.indices {
             if let groupID, duplicateGroups[gIndex].id != groupID { continue }
             var entries = duplicateGroups[gIndex].entries
             guard entries.count > 1 else { continue }
 
-            // Compute on-demand sharpness if unpopulated
-            for i in entries.indices {
-                if entries[i].scores == nil {
-                    if let source = CGImageSourceCreateWithURL(entries[i].url as CFURL, nil),
-                       let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) {
-                        let variance = FocusMetricService.computeLaplacianVariance(cgImage: cgImage) ?? 0.0
-                        entries[i].scores = QualityScores(
-                            sharpness: min(100.0, variance),
-                            noise: 0.0,
-                            highlightClipping: 0.0,
-                            shadowClipping: 0.0,
-                            aesthetic: nil
-                        )
-                    }
-                }
+            for i in entries.indices where entries[i].scores == nil {
+                if let scores = computed[entries[i].url] { entries[i].scores = scores }
             }
 
             var bestIndex = 0
@@ -390,6 +421,26 @@ public final class DuplicateFinderViewModel: ObservableObject {
             duplicateGroups[gIndex].entries = entries
         }
         showToast("Marked lower-scoring duplicates for trash")
+    }
+
+    /// Sharpness of each file, read and decoded on whatever thread calls it; files that cannot be
+    /// decoded are left out. Stops early when the calling task is cancelled.
+    nonisolated static func computeScores(for urls: [URL]) -> [URL: QualityScores] {
+        var result: [URL: QualityScores] = [:]
+        for url in urls {
+            if Task.isCancelled { break }
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else { continue }
+            let variance = FocusMetricService.computeLaplacianVariance(cgImage: cgImage) ?? 0.0
+            result[url] = QualityScores(
+                sharpness: min(100.0, variance),
+                noise: 0.0,
+                highlightClipping: 0.0,
+                shadowClipping: 0.0,
+                aesthetic: nil
+            )
+        }
+        return result
     }
 
     // MARK: - Trashing Actions
