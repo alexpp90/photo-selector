@@ -10,6 +10,7 @@ Adheres to:
 from __future__ import annotations
 
 import bisect
+import dataclasses
 import logging
 
 from pathlib import Path
@@ -252,14 +253,8 @@ class CullingWorkspaceViewModel(ActionQueueMixin, ScoringPassMixin, ScanLoadingM
                     blurry_threshold=self.blurry_threshold,
                     sharp_threshold=self.sharp_threshold,
                 )
-                candidate.scores = QualityScores(
-                    sharpness=s.sharpness,
-                    noise=s.noise,
-                    highlight_clipping=s.highlight_clipping,
-                    shadow_clipping=s.shadow_clipping,
-                    raw_variance=s.raw_variance,
-                    category_override=new_cat,
-                )
+                # replace(), not a rebuild by field: a field added later (the focus grid) is kept.
+                candidate.scores = dataclasses.replace(s, category_override=new_cat)
         self._notify_state_changed()
 
     @property

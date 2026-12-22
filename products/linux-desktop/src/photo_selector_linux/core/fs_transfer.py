@@ -19,7 +19,8 @@ from photo_selector_linux.core.gvfs_names import (
     DisplayNameResolver,
     is_gvfs_fuse_path,
 )
-from photo_selector_linux.core.models import CandidatePhoto
+from photo_selector_linux.core.file_errors import FileCullingError
+from photo_selector_linux.core.models import CandidatePhoto, CullingRecord
 
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,18 @@ def _apply_bundle_suffix(name: str, base_stem: str, suffix_num: int) -> str:
     return f"{stem}-{suffix_num}{ext}"
 
 
+def _require_primary_present(candidate: CandidatePhoto) -> None:
+    """Raise ``FileCullingError`` when the photo's own file is gone.
+
+    Move, Copy and Trash must never report success for a bundle with nothing to act on. A missing
+    *companion* is tolerated (the photo is there, the operation proceeds with what exists); a
+    missing primary is the user's photo having vanished since the scan.
+    """
+    primary = candidate.primary_path
+    if not primary.exists() and not primary.is_symlink():
+        raise FileCullingError("the file is no longer in the folder")
+
+
 def _resolve_bundle_destinations(
     candidate: CandidatePhoto,
     dest_dir: Path,
@@ -76,9 +89,8 @@ def _resolve_bundle_destinations(
     entire bundle receives the lowest integer suffix ``-N`` (``N >= 2``) for which every member
     is collision-free.
     """
+    _require_primary_present(candidate)
     existing_sources = [src for src in candidate.all_paths if src.exists()]
-    if not existing_sources:
-        return []
 
     base_stem = candidate.stem
     display_map = name_resolver.names_in(dest_dir) if name_resolver is not None else {}
@@ -218,3 +230,40 @@ def _move_no_overwrite(src: Path, dst: Path) -> None:
         if dst.exists() or dst.is_symlink():
             raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(dst))
         os.rename(src, dst)
+
+
+def in_flight_to_clean(
+    in_flight: Optional[Tuple[Path, Path]], error: BaseException
+) -> List[Tuple[Path, Path]]:
+    """The in-flight pair to clean up after ``error``. When the exclusive create itself failed
+    because the name exists, the file there belongs to someone else and is never removed."""
+    if in_flight is None or isinstance(error, FileExistsError):
+        return []
+    return [in_flight]
+
+
+def remove_replicas(pairs: List[Tuple[Path, Path]]) -> List[Tuple[Path, Path]]:
+    """Unlink the destination replica of each ``(source, replica)`` pair; return the pairs whose
+    replica could not be removed (they are still on disk and must be reported)."""
+    leftovers: List[Tuple[Path, Path]] = []
+    for src, dst in pairs:
+        if src.resolve() != dst.resolve() and dst.exists():
+            try:
+                dst.unlink()
+            except Exception as err:
+                logger.error("Could not remove the replica %s: %s", dst, err)
+                leftovers.append((src, dst))
+    return leftovers
+
+
+def raise_if_photo_not_restored(record: CullingRecord, missing: List[Tuple[Path, Path]]) -> None:
+    """Record the members an undo found missing from the Selection (``record.not_restored``); raise
+    an unrecoverable ``FileCullingError`` when the photo's own file is among them."""
+    record.not_restored = [dst for _src, dst in missing]
+    primary = _entry_path(record.original_primary_path)
+    if any(_entry_path(orig) == primary for orig, _dst in missing):
+        names = ", ".join(dst.name for _src, dst in missing)
+        raise FileCullingError(
+            f"{names} is no longer in {missing[0][1].parent.name}/, so it could not be restored",
+            unrecoverable=True,
+        )

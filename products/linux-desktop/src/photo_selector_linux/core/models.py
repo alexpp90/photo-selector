@@ -319,5 +319,8 @@ class CullingRecord:
     # in `affected_paths`, so undo moves them back (MOVE) or deletes them (COPY). Non-empty marks
     # the record partial; the operation itself did not complete.
     stranded: List[Path] = field(default_factory=list)
+    # Members an undo found missing from the Selection (the user removed them): they are not
+    # restored, and the undo says so instead of counting them as restored. Set by `undo_culling`.
+    not_restored: List[Path] = field(default_factory=list)
     timestamp: float = field(default_factory=time.time)
     id: str = field(default_factory=lambda: str(uuid.uuid4()))

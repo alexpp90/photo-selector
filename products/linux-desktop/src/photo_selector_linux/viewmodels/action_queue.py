@@ -101,6 +101,17 @@ class ActionQueueMixin:
             if self._index_of(photo) is None:
                 self.current_index = self._reinsert(photo, action.orig_idx)
 
+    def _listed_twin(self, photo: CandidatePhoto) -> Optional[CandidatePhoto]:
+        """The photo of the current list that is ``photo``'s file (the same object, or the object a
+        reopened folder made for the same primary path); None when the list has none."""
+        for candidate in self.candidates:
+            if candidate is photo:
+                return candidate
+        for candidate in self.candidates:
+            if candidate.primary_path == photo.primary_path:
+                return candidate
+        return None
+
     def _restore_copied_counts(self, photo: CandidatePhoto) -> None:
         """A trashed photo that had been copied is Selected again once the Trash is rolled back."""
         if photo.copied:
@@ -316,7 +327,9 @@ class ActionQueueMixin:
             )
             if error is not None or not result:
                 action.status = "failed"
-                if rec is not None:
+                # A retry would fail the same way (the photo is gone from the Selection): keeping
+                # the record would block every older undo behind it.
+                if rec is not None and not getattr(error, "unrecoverable", False):
                     self._stack_for(action).append((rec, action.photo, action.orig_idx))
                     if target is not None:
                         self._undo_actions[rec.id] = target
@@ -348,10 +361,24 @@ class ActionQueueMixin:
                     # A partial copy (stray replicas) already gave its optimistic counts back.
                     self.selected_count = max(0, self.selected_count - 1)
                     self.copied_count = max(0, self.copied_count - 1)
+                    # The folder may have been reopened since the Copy: the list now holds another
+                    # object for the same file, and that is the one that shows the mark.
                     action.photo.copied = False
+                    listed = self._listed_twin(action.photo)
+                    if listed is not None:
+                        listed.copied = False
+                        listed.copied_to = None
+                        listed.copied_at = None
                     self._list_version += 1
                 restored_as = self._restored_suffixed_name(action.photo, rec)
-                if restored_as is not None:
+                if rec.not_restored:
+                    names = ", ".join(shorten_middle(p.name) for p in rec.not_restored)
+                    self._notify(
+                        f"Undid {rec.action_type.value} for {shorten_middle(action.photo.filename)}"
+                        f" — not found, not restored: {names}",
+                        "stranded",
+                    )
+                elif restored_as is not None:
                     self._notify(f"Restored as {shorten_middle(restored_as)} (original name was in use)", "status")
                 else:
                     self._notify(f"Undid {rec.action_type.value} for {shorten_middle(action.photo.filename)}", "status")
@@ -414,7 +441,8 @@ class ActionQueueMixin:
         action.photo.copied_to = str(destination) if destination is not None else None
         action.photo.copied_at = time.time()
         self.copy_decisions.record(
-            action.decision_folder, action.decision_key, action.photo.file_size, destination
+            action.decision_folder, action.decision_key, action.photo.file_size, destination,
+            modified_at=action.photo.modified_at,
         )
 
     def _forget_copy_decision(self, action: _QueuedAction) -> None:

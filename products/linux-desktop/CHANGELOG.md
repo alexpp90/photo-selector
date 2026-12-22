@@ -17,6 +17,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The memory-cache setting is no longer shown in Preferences; a stored value is still used.
 - A photo you copied to the Selection stays decided when you open the folder again: it is marked copied, counted under Selected and not among the photos left. The decision is kept next to the settings, never in the photo; copying it again files nothing twice. Undoing the Copy, or removing the copy from the Selection, makes the photo open again.
 
+### Fixed
+- Move, Copy and Trash of a photo whose file has disappeared since the folder was read now say so and change nothing; before, they reported success (and a Copy even remembered the photo as copied). A missing companion file does not stop the photo.
+- **Ctrl+Q** waits for the running file operations like closing the window does; before, it could end the program in the middle of a Move.
+- A photo that merely has the same name and size as one you copied earlier (a camera counter that started over, a reused card) is no longer shown as already copied: the file's modification time must match too. Copies remembered by an earlier version stay marked only while the copy in the Selection proves it is the same file.
+- Undo says which files it could not restore (removed from the Selection meanwhile) instead of reporting everything as restored.
+- Undoing a Copy after reopening the folder clears the Copied mark on the photo shown now.
+- Changing the sharpness thresholds no longer loses the sharpest-area grid of photos already scored.
+
 ## [0.3.0] - 2026-11-13
 
 ### Added
