@@ -106,4 +106,42 @@ struct CopiedDecisionsTests {
         let second = await open(root, defaults: defaults)
         #expect(second.photos.allSatisfy { $0.status == .candidate })
     }
+    @Test("REQ-MAC-CULL.09: a copy deleted from the Selection no longer marks the photo as copied")
+    func deletedCopyIsNotRemembered() async throws {
+        let (defaults, suite) = makeDefaults()
+        let root = try makeFolder(["D0.JPG", "D1.JPG"])
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            defaults.removePersistentDomain(forName: suite)
+        }
+
+        let first = await open(root, defaults: defaults)
+        let name = try #require(first.currentPhoto?.filename)
+        first.cullCurrentPhoto(action: .copy)
+        await waitUntil { first.cardCullSummary.inFlightCount == 0 }
+        await waitUntil { !CopiedDecisions(defaults: defaults).copied(in: root).isEmpty }
+        let copy = root.appendingPathComponent("Selection/\(name)")
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+
+        try FileManager.default.removeItem(at: copy)
+
+        // Old code marked the photo copied from the record alone, although its copy was gone.
+        let second = await open(root, defaults: defaults)
+        #expect(second.photos.allSatisfy { $0.status == .candidate })
+    }
+
+    @Test("REQ-MAC-CULL.09: existingCopies keeps a record while its copy, or its collision-suffixed copy, exists")
+    func existingCopiesListsOnce() throws {
+        let selection = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ExistingCopies_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: selection, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: selection) }
+        try Data().write(to: selection.appendingPathComponent("A.JPG"))
+        try Data().write(to: selection.appendingPathComponent("B-2.JPG"))
+
+        let recorded: Set<String> = ["A.JPG|1", "sub/B.JPG|2", "C.JPG|3"]
+        #expect(CopiedDecisions.existingCopies(recorded: recorded, selectionFolder: selection) == ["A.JPG|1", "sub/B.JPG|2"])
+        #expect(CopiedDecisions.existingCopies(recorded: recorded, selectionFolder: nil).isEmpty)
+        #expect(CopiedDecisions.existingCopies(recorded: recorded, selectionFolder: selection.appendingPathComponent("gone")).isEmpty)
+    }
 }

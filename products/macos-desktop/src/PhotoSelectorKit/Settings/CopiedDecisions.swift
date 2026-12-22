@@ -82,6 +82,36 @@ public struct CopiedDecisions {
         defaults.removeObject(forKey: Self.orderKey)
     }
 
+    /// The part of `recorded` whose copy is still in `selectionFolder`: one listing of that folder,
+    /// never a stat per photo, and the caller runs it off the main actor. A record whose copy was
+    /// deleted (or whose Selection folder is gone or cannot be listed) is dropped from the result,
+    /// so the photo is undecided again: a stale "copied" mark is worse than a missing one. A copy
+    /// that was filed under a collision suffix (`IMG_1-2.JPG`) still counts for `IMG_1.JPG`.
+    public static func existingCopies(recorded: Set<String>, selectionFolder: URL?) -> Set<String> {
+        guard !recorded.isEmpty, let selectionFolder,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: selectionFolder.path)
+        else { return [] }
+        let present = Set(names.map { copyKey(forFilename: $0) })
+        return recorded.filter { identity in
+            // The identity is "<relative path>|<seconds>"; the copy keeps the file name only.
+            guard let bar = identity.lastIndex(of: "|") else { return false }
+            let relativePath = String(identity[identity.startIndex..<bar])
+            let name = (relativePath as NSString).lastPathComponent
+            return present.contains(copyKey(forFilename: name))
+        }
+    }
+
+    /// File name without a collision suffix (`-2`, `-3`, ...), lower-cased: what a copy and its
+    /// photo have in common.
+    private static func copyKey(forFilename name: String) -> String {
+        let ns = name as NSString
+        var stem = ns.deletingPathExtension
+        if let range = stem.range(of: #"-\d+$"#, options: .regularExpression), range.lowerBound != stem.startIndex {
+            stem.removeSubrange(range)
+        }
+        return (stem + "." + ns.pathExtension).lowercased()
+    }
+
     /// `items` with every undecided photo whose identity is in `copied` marked `.copied`.
     public static func marking(_ items: [PhotoItem], copied: Set<String>, in folder: URL) -> [PhotoItem] {
         guard !copied.isEmpty else { return items }
