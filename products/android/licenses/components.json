@@ -70,6 +70,11 @@
       "name": "SIL Open Font License, Version 1.1",
       "url": "",
       "file": "OFL-1.1.txt"
+    },
+    "HarfBuzz": {
+      "name": "HarfBuzz \"Old MIT\" License (with the notices of its parts)",
+      "url": "",
+      "file": "HarfBuzz.txt"
     }
   },
   "components": [
@@ -263,6 +268,18 @@
     },
     {
       "in": "org.opencv:opencv",
+      "name": "HarfBuzz 14.2.1",
+      "license": "HarfBuzz \"Old MIT\" License",
+      "url": "https://github.com/harfbuzz/harfbuzz/blob/main/COPYING",
+      "texts": [
+        "HarfBuzz"
+      ],
+      "cmake": [
+        "libharfbuzz"
+      ]
+    },
+    {
+      "in": "org.opencv:opencv",
       "name": "Protocol Buffers",
       "license": "BSD 3-Clause License",
       "url": "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
@@ -293,7 +310,7 @@
       "name": "Carotene",
       "owner": "Copyright (C) 2014-2015, NVIDIA Corporation, all rights reserved.",
       "license": "BSD 3-Clause License (OpenCV wording)",
-      "url": "https://github.com/opencv/opencv/tree/5.0.0/hal/carotene",
+      "url": "https://github.com/opencv/opencv/tree/5.1.0/hal/carotene",
       "texts": [
         "OpenCV-BSD-3-Clause"
       ],
@@ -313,9 +330,9 @@
     },
     {
       "in": "org.opencv:opencv",
-      "name": "Intel IPP ICV 2026.0.0 (x86 and x86_64 builds only)",
+      "name": "Intel IPP ICV 2026.1.0 (x86 and x86_64 builds only)",
       "license": "Intel Simplified Software License",
-      "url": "https://github.com/opencv/opencv_3rdparty/tree/406d398c436d0465c8e53dd432d9ecd9301d5f4a/ippicv",
+      "url": "https://github.com/opencv/opencv_3rdparty/tree/4fe81acdb1688d5f2a3fa6f34b1c28793e706f0b/ippicv",
       "texts": [
         "Intel-IPP"
       ],
@@ -326,9 +343,9 @@
     },
     {
       "in": "org.opencv:opencv",
-      "name": "Intel IPP Integration Wrappers (IW) 2026.0.0 (x86 and x86_64 builds only)",
+      "name": "Intel IPP Integration Wrappers (IW) 2026.1.0 (x86 and x86_64 builds only)",
       "license": "Intel Simplified Software License (the licence shipped with the IPP package)",
-      "url": "https://github.com/opencv/opencv_3rdparty/tree/406d398c436d0465c8e53dd432d9ecd9301d5f4a/ippicv",
+      "url": "https://github.com/opencv/opencv_3rdparty/tree/4fe81acdb1688d5f2a3fa6f34b1c28793e706f0b/ippicv",
       "texts": [
         "Intel-IPP"
       ],
@@ -341,7 +358,7 @@
       "name": "MLAS (ONNX Runtime)",
       "owner": "Copyright (c) Microsoft Corporation",
       "license": "MIT License",
-      "url": "https://github.com/opencv/opencv/tree/5.0.0/3rdparty/mlas",
+      "url": "https://github.com/opencv/opencv/tree/5.1.0/3rdparty/mlas",
       "texts": [
         "MIT"
       ]
