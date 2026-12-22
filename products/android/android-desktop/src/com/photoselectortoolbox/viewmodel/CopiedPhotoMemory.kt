@@ -14,7 +14,7 @@ import kotlinx.coroutines.CancellationException
  * second filing (decision #29).
  */
 internal fun SelectorUiState.withFiled(photo: ImageItem, copied: Boolean, destinationUris: List<String>): SelectorUiState =
-    copy(
+    withFilingEnded().copy(
         tally = tally.record(listOf(photo.uri), if (copied) FilingDecision.COPIED else FilingDecision.MOVED),
         sessionKeptFileNames = sessionKeptFileNames + photo.fileName,
         sessionCopiedUris = sessionCopiedUris + listOfNotNull(photo.uri.takeIf { copied }),

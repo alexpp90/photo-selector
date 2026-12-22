@@ -488,6 +488,7 @@ class SelectorViewModel @Inject constructor(
                 sessionKeptFiles = emptyMap(),
                 doneSelection = null,
                 doneSelectionChecking = false,
+                filingsInFlight = 0,
             )
         }
     }
@@ -1491,14 +1492,10 @@ class SelectorViewModel @Inject constructor(
 
         _uiState.update {
             it.withList(if (action == CurationAction.COPY) SelectorStepping.afterCopy(edit.state) else edit.state).copy(
-                performedFilingAction = if (action == CurationAction.MOVE) {
-                    FilingAction.MOVE
-                } else {
-                    FilingAction.COPY
-                },
+                performedFilingAction = if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY,
             // The photo, its companions and the folder they went to (decision #33 (1)); the
             // hint card names the same folder through `filingFolderName`.
-            ).withFilingSnackbar(if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY, currentItem)
+            ).withFilingStarted().withFilingSnackbar(if (action == CurationAction.MOVE) FilingAction.MOVE else FilingAction.COPY, currentItem)
         }
         onFrameChanged()
         // The card this transfer showed. Its UNDO is offered only while that card is still the
@@ -1653,7 +1650,7 @@ class SelectorViewModel @Inject constructor(
     private fun rollbackFiling(action: CurationAction, slots: List<ImageSlot>) {
         _uiState.update { state ->
             val restored = OptimisticEdits.rollback(state.listState, action, slots)
-            state.withRestored(restored).copy(snackbarUndoAvailable = false)
+            state.withRestored(restored).withFilingEnded().copy(snackbarUndoAvailable = false)
         }
     }
 

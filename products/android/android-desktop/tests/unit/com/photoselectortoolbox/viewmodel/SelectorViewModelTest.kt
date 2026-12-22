@@ -1290,6 +1290,55 @@ class SelectorViewModelTest {
         assertFalse("UNDO on the second card would reverse the first move", state.snackbarUndoAvailable)
     }
 
+    /**
+     * The Done card's safe-to-format line counted only the finished transfers, so it could say
+     * everything was filed while copies were still running (finding 2026-12-22).
+     */
+    @Test
+    fun `the safe to format line says checking while a move runs and rules on it when it ends`() = runTest {
+        val first = image("a")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val movedA = "content://test.docs/tree/root/document/root%2FSelection%2Fa"
+        coEvery { imageRepository.moveBundle(any(), first, any(), any()) } coAnswers {
+            gate.await()
+            FileOperationResult.success(first.uri, movedA, listOf(movedA), null)
+        }
+        val viewModel = loadFolder(first)
+        viewModel.moveToSelection()
+
+        fun lineOf(state: SelectorUiState) = state.copy(
+            sourceKind = com.photoselector.core.storage.SourceKind.REMOVABLE,
+            doneSelection = com.photoselectortoolbox.data.model.SelectionFolderState(
+                uri = "content://test.docs/tree/root/document/root%2FSelection",
+                name = "Selection",
+                filesByDocumentId = mapOf("root/Selection/a" to 1L),
+                onSourceVolume = false,
+            ),
+        ).safeToFormatLine
+
+        assertEquals(1, viewModel.uiState.value.filingsInFlight)
+        assertEquals(SafeToFormatLine.Checking, lineOf(viewModel.uiState.value))
+
+        gate.complete(Unit)
+
+        assertEquals(0, viewModel.uiState.value.filingsInFlight)
+        assertEquals(SafeToFormatLine.Safe, lineOf(viewModel.uiState.value))
+    }
+
+    @Test
+    fun `a failed transfer is no longer in flight and counts as not filed`() = runTest {
+        val first = image("a")
+        coEvery { imageRepository.moveBundle(any(), first, any(), any()) } returns
+            FileOperationResult.failure(first.uri, "no space")
+        val viewModel = loadFolder(first, image("b"))
+
+        viewModel.moveToSelection()
+
+        assertEquals(0, viewModel.uiState.value.filingsInFlight)
+        assertTrue(viewModel.uiState.value.sessionKeptFiles.isEmpty())
+        assertEquals(0, viewModel.uiState.value.sessionMovedCount)
+    }
+
     // ── B-9 / D-13: a rating follows its file ─────────────────────────────
 
     @Test
@@ -2035,4 +2084,3 @@ class SelectorViewModelTest {
         assertTrue(viewModel.uiState.value.undoHistory.isEmpty())
     }
 }
-
