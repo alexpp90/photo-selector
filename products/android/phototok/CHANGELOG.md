@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+- Swipe left set to Copy or Move files into a folder named `Jackpix_LeftSwipe` instead of `PhotoTok_LeftSwipe`. An old folder stays where it is, and its photos are still not offered again.
+
 ### Fixed
 - A swipe costs the same in a folder of any size. In very large folders each swipe did work that grew with the number of photos.
 - Share and Open with in the Selection viewer now share or open the photo on screen, from the long-press menu and from TalkBack actions; before, they closed the menu and did nothing.

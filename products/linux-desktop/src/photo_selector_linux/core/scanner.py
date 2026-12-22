@@ -29,6 +29,7 @@ DEFAULT_EXCLUDED_FOLDERS: Set[str] = {
     "selection",
     "selected",
     "phototok_selection",
+    "jackpix_leftswipe",
     "phototok_leftswipe",
 }
 SELECTION_MARKER_FILENAME: str = ".photoselector-selection"

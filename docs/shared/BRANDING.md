@@ -39,7 +39,7 @@ mapping is the bridge. [`GLOSSARY.md`](../GLOSSARY.md) has the full table.
 
 | App | Changed with the rename | Kept (and why) |
 |---|---|---|
-| Jackpix | app label, in-app texts, launcher icon | `applicationId` `com.phototok` (Play listing, Firebase, signing), Kotlin packages, `PHOTOTOK_*` CI variables, release asset names, release tags `phototok-v*`, the `PhotoTok_LeftSwipe` folder on the phone (user data) |
+| Jackpix | app label, in-app texts, launcher icon, the swipe-left folder `Jackpix_LeftSwipe` (an existing `PhotoTok_LeftSwipe` stays and is still skipped) | `applicationId` `com.phototok` (Play listing, Firebase, signing), Kotlin packages, `PHOTOTOK_*` CI variables, release asset names, release tags `phototok-v*` |
 | Frameduel | app label, in-app texts, launcher icon | `applicationId` `com.photoselectortoolbox` (Play, Firebase, signing), packages, `TOOLBOX_*` CI variables, release asset names, tags `android-desktop-v*` |
 | Lensjet | bundle id `app.alpatix.lensjet` (from `com.photoselectortoolbox.macos`, settings migrated once), bundle `Lensjet.app`, Dock name, icon | Swift targets `PhotoSelectorKit` / `PhotoSelectorApp`, Homebrew cask token, release zip name, tags `macos-desktop-v*` |
 | Blitzlens | app id `app.alpatix.Blitzlens` (from `org.photoselector.Linux`, AppStream `<replaces>`), desktop entry, icons | Debian package `photo-selector-linux`, settings directory `~/.config/photo-selector-linux/`, APT Origin/Label and signing key, tags `linux-desktop-v*` |

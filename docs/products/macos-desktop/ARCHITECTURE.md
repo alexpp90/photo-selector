@@ -176,7 +176,7 @@ products/macos-desktop/
 ### 4.1 Ingestion & Scanning Pipeline
 - **Recursive & Shallow Scanning (`DirectoryScanner`)**:
   - Traverses directory trees asynchronously using `FileManager.DirectoryEnumerator`.
-  - Enforces strict subfolder exclusion: Subdirectories named `Selection`, `Selected`, `PhotoTok_Selection`, and `PhotoTok_LeftSwipe` (case-insensitively) are strictly bypassed to prevent re-scanning previously culled images, unless explicitly chosen as the scan root.
+  - Enforces strict subfolder exclusion: Subdirectories named `Selection`, `Selected`, `PhotoTok_Selection`, `PhotoTok_LeftSwipe`, and `Jackpix_LeftSwipe` (case-insensitively) are strictly bypassed to prevent re-scanning previously culled images, unless explicitly chosen as the scan root.
 - **Companion File Grouping**:
   - Automatically identifies and pairs companion files associated with primary photo captures:
     - Camera RAW + JPEG pairs (e.g. `DSC0001.ARW` + `DSC0001.JPG`).

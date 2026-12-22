@@ -58,7 +58,7 @@ class LocalImageSourceImpl @Inject constructor(
         private const val TAG = "LocalImageSource"
 
         const val SELECTION_MARKER_FILE_NAME = ".photoselector-selection"
-        private val EXCLUDED_FOLDER_NAMES = setOf("selection", "selected", "final", "phototok_selection", "phototok_leftswipe")
+        private val EXCLUDED_FOLDER_NAMES = setOf("selection", "selected", "final", "phototok_selection", "phototok_leftswipe", "jackpix_leftswipe")
 
         /**
          * Determine whether a directory should be skipped during recursive traversal (`U-32`).

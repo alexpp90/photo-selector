@@ -402,7 +402,7 @@ class LocalImageSourceImpl @Inject constructor(
         isMove: Boolean,
     ): List<FileOperationResult> = transferBundle(sourceUris, destFolderUri, sorting, subfolderName, isMove)
 
-    /** The output folder: [subfolderName] (`Selection`, `PhotoTok_LeftSwipe`) inside [destFolderUri]. */
+    /** The output folder: [subfolderName] (`Selection`, `Jackpix_LeftSwipe`) inside [destFolderUri]. */
     private fun destination(destFolderUri: Uri, subfolderName: String) =
         SelectionDestination(destFolderUri, subfolderName.trim().ifEmpty { "Selection" })
 
