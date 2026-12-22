@@ -555,13 +555,45 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
 
     // ── Data safety: a stream-copied move is flushed before its source is removed ──
 
+    /** What `Os.fsync` throws: a bare ErrnoException. */
     private fun failingSync(errno: Int) = { _: java.io.FileDescriptor ->
-        throw java.io.SyncFailedException("sync failed").apply { initCause(android.system.ErrnoException("fsync", errno)) }
+        throw android.system.ErrnoException("fsync", errno)
+    }
+
+    /** The fake provider stands in for the device's own storage. */
+    private fun asDeviceStorage() {
+        engine.deviceStorageAuthorities = setOf(FakeSafDocumentsProvider.AUTHORITY)
+    }
+
+    @Test
+    fun `the default flush is Os fsync and reports the errno as an ErrnoException`() {
+        val closed = java.io.FileInputStream(File(rootDir.also { it.mkdirs() }, "probe.bin").apply { writeText("x") }).use { it.fd }
+        val thrown = runCatching { engine.fileSync(closed) }.exceptionOrNull()
+
+        assertTrue("expected ErrnoException, got $thrown", thrown is android.system.ErrnoException)
+    }
+
+    @Test
+    fun `a move onto a provider that is not the device's storage is flushed only when the policy asks`() = runTest {
+        var syncs = 0
+        engine.fileSync = { syncs++ }
+        val srcFile = File(rootDir, "IMG_0510.JPG").apply { writeText("payload") }
+
+        assertTrue(move(srcFile.name).success)
+
+        assertEquals(0, syncs)
+
+        engine = newEngine(SafTransferPolicy(BundleAtomicity.PER_FILE, MarkerTiming.WHEN_FOLDER_RESOLVED) { true })
+        engine.fileSync = { syncs++ }
+        File(rootDir, "IMG_0511.JPG").writeText("payload")
+        assertTrue(move("IMG_0511.JPG").success)
+        assertEquals(1, syncs)
     }
 
     @Test
     fun `a move that streams the copy flushes it before removing the source, whatever the policy asks`() = runTest {
         var syncs = 0
+        asDeviceStorage()
         engine.fileSync = { syncs++ }
         val srcFile = File(rootDir, "IMG_0500.JPG").apply { writeText("payload") }
 
@@ -593,6 +625,7 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
         for ((index, errno) in errnos.withIndex()) {
             val name = "IMG_060$index.JPG"
             val srcFile = File(rootDir, name).apply { writeText("payload-$index") }
+            asDeviceStorage()
             engine.fileSync = failingSync(errno.second)
 
             val result = move(name)
@@ -617,6 +650,7 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
         for ((index, sync) in cannot.withIndex()) {
             val name = "IMG_070$index.JPG"
             val srcFile = File(rootDir, name).apply { writeText("payload-$index") }
+            asDeviceStorage()
             engine.fileSync = sync
 
             val result = move(name)

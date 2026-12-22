@@ -42,11 +42,25 @@ class SafTransferEngine(
     var ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** The atomic-move collaborator. Tests swap it through the property. */
     var documentMover: SafDocumentMover = DefaultSafDocumentMover,
-    /** Flushes a written copy to its storage (`fsync`). Tests swap it through the property. */
-    var fileSync: (java.io.FileDescriptor) -> Unit = { it.sync() },
+    /**
+     * Flushes a written copy to its storage (`fsync`). The default is `Os.fsync`, which reports a
+     * failure as an `ErrnoException` carrying the errno ([SyncFailure] classifies it);
+     * `FileDescriptor.sync()` only throws a bare `SyncFailedException` without it. Tests swap it.
+     */
+    var fileSync: (java.io.FileDescriptor) -> Unit = { android.system.Os.fsync(it) },
+    /**
+     * The document authorities that are the device's own storage (internal, SD card, USB): a
+     * stream-copied move is always flushed there. Other providers (cloud, network) are flushed
+     * only when the policy asks, as opening them for writing may upload the file again and a
+     * sync proves nothing there. Tests swap it through the property.
+     */
+    var deviceStorageAuthorities: Set<String> = setOf(EXTERNAL_STORAGE_AUTHORITY),
 ) {
     companion object {
         private const val TAG = "SafTransferEngine"
+
+        /** The provider of the device's own volumes (`DocumentsContract` of the system storage). */
+        const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 
         /**
          * The suffix of the temporary name a copy is written under until it is complete and
@@ -1134,7 +1148,7 @@ class SafTransferEngine(
                     output.flush()
                 }
             }
-            if (bytesCopied >= 0L && (syncRequired || policy.syncDestination(destFile.uri))) {
+            if (bytesCopied >= 0L && ((syncRequired && destFile.uri.authority in deviceStorageAuthorities) || policy.syncDestination(destFile.uri))) {
                 syncCopy(resolver, destFile.uri)
             }
         } catch (e: CancellationException) {
@@ -1302,11 +1316,12 @@ class SafTransferEngine(
         false
     }
 
-    /** A failed copy: the half-written [destFile] is removed, or reported as a stray when it cannot be. */
     /**
      * Flush the written copy. A provider that has no file descriptor to sync, or whose descriptor
      * cannot be synced (`EINVAL`), is accepted: there is nothing to do. A real I/O failure
-     * (`EIO`, `ENOSPC`, `EDQUOT`) is thrown, so the caller fails the copy and keeps the source.
+     * (`EIO`, `ENOSPC`, `EDQUOT`, as an `ErrnoException`) is thrown, so the caller fails the copy
+     * and keeps the source. A failure that carries no errno (a bare `SyncFailedException`, which
+     * the default `Os.fsync` does not produce) cannot be told apart from "cannot sync" and is accepted.
      */
     private fun syncCopy(resolver: android.content.ContentResolver, uri: Uri) {
         try {
@@ -1320,6 +1335,7 @@ class SafTransferEngine(
         }
     }
 
+    /** A failed copy: the half-written [destFile] is removed, or reported as a stray when it cannot be. */
     private fun failedCopy(destFile: DocumentFile, reason: String): CopyStepResult.Failure =
         if (cleanUpFailedCopy(destFile)) {
             CopyStepResult.Failure(reason)

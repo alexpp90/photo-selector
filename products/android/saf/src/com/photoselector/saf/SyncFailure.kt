@@ -12,7 +12,11 @@ internal object SyncFailure {
 
     private val realIoErrors = setOf(OsConstants.EIO, OsConstants.ENOSPC, OsConstants.EDQUOT)
 
-    /** True when [error] (or a cause of it) is an errno that means the data may not be on the storage. */
+    /**
+     * True when [error] (or a cause of it) is an `ErrnoException` whose errno means the data may
+     * not be on the storage. `Os.fsync` throws it directly; a failure without an errno (a bare
+     * `SyncFailedException`) cannot be told from "cannot sync" and is not a real failure here.
+     */
     fun isRealIoFailure(error: Throwable): Boolean =
         generateSequence(error) { it.cause?.takeIf { cause -> cause !== it } }
             .take(MAX_CAUSE_DEPTH)
