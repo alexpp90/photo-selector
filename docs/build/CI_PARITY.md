@@ -281,8 +281,10 @@ organisation. Decision #8 of 2026-11-12 (fallback B).
 A required check that never reports blocks a pull request forever, and a workflow-level `paths:` filter
 on `pull_request` makes exactly that happen. So the four product workflows have no `paths:` on
 `pull_request`: a `changes` job applies the same list (`dorny/paths-filter`), every job waits for it, and
-a final `gate` job (`if: always()`) fails when a job it waits for failed or was cancelled and passes when
-they were skipped as irrelevant. A skipped job never counts as a failure, so only the `gate` is required.
+a final `gate` job (`if: always()`) passes only when every job it waits for succeeded or was skipped as
+irrelevant, and fails on every other result: a job cut off at its time limit reports `abandoned`, neither
+failed nor cancelled (`scripts/tests/test_workflow_gates.py`). A skipped job never counts as a failure, so
+only the `gate` is required.
 
 | Required check (job name) | Workflow | Judges |
 |---|---|---|
