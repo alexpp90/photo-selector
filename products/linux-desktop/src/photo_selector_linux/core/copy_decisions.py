@@ -77,10 +77,23 @@ class CopyDecisionStore:
         with self._lock:
             return dict(self._data.get(str(folder), {}))
 
-    def record(self, folder: Path, key: str, size: Optional[int], destination: Optional[Path]) -> None:
-        """Remember that the photo ``key`` of ``folder`` was copied (to ``destination``)."""
+    def record(
+        self,
+        folder: Path,
+        key: str,
+        size: Optional[int],
+        destination: Optional[Path],
+        modified_at: Optional[float] = None,
+    ) -> None:
+        """Remember that the photo ``key`` of ``folder`` was copied (to ``destination``).
+
+        ``size`` and ``modified_at`` (the file's modification time) are the file's identity: a
+        different photo under the same name is not this one.
+        """
         with self._lock:
             entry: Dict[str, Any] = {"size": size, "at": time.time()}
+            if modified_at:
+                entry["mtime"] = modified_at
             if destination is not None:
                 entry["to"] = str(destination)
             folder_key = str(folder)

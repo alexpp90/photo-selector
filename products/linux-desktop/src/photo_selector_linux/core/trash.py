@@ -22,7 +22,12 @@ from photo_selector_linux.core.models import (
     PhotoStatus,
 )
 from photo_selector_linux.core.file_errors import FileCullingError
-from photo_selector_linux.core.fs_transfer import _copy_file, _entry_path, _move_no_overwrite
+from photo_selector_linux.core.fs_transfer import (
+    _copy_file,
+    _entry_path,
+    _move_no_overwrite,
+    _require_primary_present,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -410,6 +415,7 @@ class TrashMixin:
 
     def trash_candidate(self, candidate: CandidatePhoto) -> CullingRecord:
         """Safely send candidate and companions to FreeDesktop Trash (R-LINUX-CULL-05)."""
+        _require_primary_present(candidate)
         targets = candidate.all_paths
         trashed_paths: List[Tuple[Path, Path]] = []
         trash_info_paths: Dict[Path, Path] = {}

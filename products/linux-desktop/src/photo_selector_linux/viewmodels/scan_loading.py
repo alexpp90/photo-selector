@@ -20,6 +20,32 @@ from photo_selector_linux.core.scanner import DirectoryScanner
 logger = logging.getLogger(__name__)
 
 
+#: Modification times within this many seconds are the same time (FAT stores two-second steps).
+_MTIME_TOLERANCE = 2.0
+
+
+def _same_file_verdict(entry: dict, photo: CandidatePhoto, destination: Optional[str]) -> Optional[bool]:
+    """Is ``photo`` the file a stored Copy decision was made for? True, False (a different file) or
+    None (cannot tell: the photo's time is unreadable).
+
+    The decision stores the file's modification time. A record written before that was stored is
+    accepted only when the copy it names proves it: a copy keeps the source's time, so a copy in
+    the Selection with the photo's time is this file, and any other state is not a claim.
+    """
+    if not photo.modified_at:
+        return None
+    stored = entry.get("mtime")
+    if stored is not None:
+        return abs(photo.modified_at - stored) < 1e-3
+    if not destination:
+        return False
+    try:
+        copied_at = os.stat(destination).st_mtime
+    except OSError:
+        return False
+    return abs(photo.modified_at - copied_at) <= _MTIME_TOLERANCE
+
+
 class ScanLoadingMixin:
     """Opens a folder, takes scan batches in, restores stored copy decisions."""
 
@@ -238,6 +264,12 @@ class ScanLoadingMixin:
                 store.forget(folder, key)  # another file under the same name
                 continue
             destination = entry.get("to")
+            verdict = _same_file_verdict(entry, photo, destination)
+            if verdict is False:
+                store.forget(folder, key)  # another file under the same name and size
+                continue
+            if verdict is None:
+                continue  # not known to be the copied file: never claim "copied"
             if destination and not os.path.exists(destination):
                 store.forget(folder, key)  # the copy was removed from the Selection since
                 continue

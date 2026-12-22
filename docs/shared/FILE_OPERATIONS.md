@@ -91,6 +91,9 @@ Undoing a file operation must never overwrite or delete a pre-existing file.
   to the surviving original would only create a `-N` duplicate in the source folder. Members whose
   original is gone are restored as in a complete Move. If a member's original has disappeared since
   (the user removed it), its copy is the only one left and is restored, never deleted.
+- **Undo says what it could not restore.** A member that is no longer where the record says it is
+  (the user removed it from the Selection since) is never counted as restored: Undo names it. If it
+  is the photo itself, the Undo fails and says so. (Linux Desktop: `CullingRecord.not_restored`.)
 - **Trash path recording.** Trash operations record the exact trashed location (the URL returned by
   `FileManager.trashItem` on macOS, or the exact `files/` and `.trashinfo` paths in the mount's or
   home FreeDesktop Trash on Linux) at the moment of trashing, and Undo restores exclusively from

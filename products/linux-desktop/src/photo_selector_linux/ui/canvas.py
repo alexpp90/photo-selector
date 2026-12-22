@@ -16,11 +16,11 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 try:
     import gi
     gi.require_version("Gtk", "4.0")
-    from gi.repository import Gtk
+    from gi.repository import Gdk, Gtk
     HAS_GI = True
 except (ImportError, ValueError):
     HAS_GI = False
-    Gtk = None
+    Gdk = Gtk = None
 
 from photo_selector_linux.ui.boundary_slot import BoundarySlotPane
 from photo_selector_linux.ui.info_hud import InfoHUD, build_copied_glyph
@@ -31,7 +31,7 @@ from photo_selector_linux.ui.layout import (
     can_fit_1to1_development,
     three_up_plan,
 )
-from photo_selector_linux.ui.pan import PanGroup
+from photo_selector_linux.ui.pan import PanGroup, pointer_focus
 from photo_selector_linux.ui.three_up_panel import ThreeUpPanel
 from photo_selector_linux.ui.sharp_outline import HAS_GI as HAS_OUTLINE, cell_focus, sharpest_of
 if HAS_OUTLINE:
@@ -142,14 +142,18 @@ class CanvasView(Gtk.Box if HAS_GI else object):
             return False
         return self.pan_group.step(dx, dy)
 
-    def toggle_zoom(self) -> None:
-        """Toggle 100% 1:1 pixel zoom across 1-Up, 2-Up, and 3-Up modes (Space) (R-LINUX-UI-08)."""
+    def toggle_zoom(self, focus: Optional[Tuple[float, float]] = None) -> None:
+        """Toggle 100% 1:1 pixel zoom across 1-Up, 2-Up, and 3-Up modes (Space) (R-LINUX-UI-08).
+
+        ``focus`` (0..1 of the photo) is where a double-click zooms in; without it the view opens
+        on the sharpest area the score found, else the centre.
+        """
         self.is_1to1_zoom = not self.is_1to1_zoom
         if self.is_1to1_zoom:
             # 100 % opens on the sharpest area the score found, else the centre (plan 2.1, 2.3b).
             photo = self.viewmodel.current_photo
             cell = photo.scores.sharpest_cell if photo is not None and photo.scores is not None else None
-            self.pan_group.focus = cell_focus(cell) if cell is not None else None
+            self.pan_group.focus = focus if focus is not None else (cell_focus(cell) if cell is not None else None)
         if not self.is_1to1_zoom:
             self._neighbour_1to1_offset = None
             self.pan_group.reset()
@@ -619,8 +623,11 @@ class CanvasView(Gtk.Box if HAS_GI else object):
             scrolled.set_child(picture)
             image_area.set_child(scrolled)
             self.pan_group.add(scrolled, is_active)
+            self._make_draggable(scrolled)
         else:
             image_area.set_child(picture)
+        if is_active:
+            self._make_double_click_zoom(image_area, picture)
         frame.append(image_area)
 
         # Footer row: File name label + compact score badge (if computed)
@@ -650,6 +657,65 @@ class CanvasView(Gtk.Box if HAS_GI else object):
         )
 
         return frame
+
+    def _make_draggable(self, scrolled) -> None:
+        """Drag the zoomed photo with the pointer (mouse or touchpad button 1); the panes of 2-Up
+        and 3-Up follow, and the view stops at the photo's edge.
+
+        The sequence is claimed only once the pointer has moved past the drag threshold, so a plain
+        click still reaches the neighbour's click-to-activate gesture. A touchscreen is left to the
+        scrolled window's own kinetic scrolling (two movers would double the distance).
+        """
+        drag = Gtk.GestureDrag()
+        drag.set_name("pointer-pan")  # the scrolled window has drag gestures of its own
+        drag.set_button(1)
+        scrolled.set_cursor_from_name("grab")
+        moving = {"on": False, "claimed": False}
+
+        def begin(gesture, _x, _y) -> None:
+            device = gesture.get_device()
+            touch = device is not None and device.get_source() == Gdk.InputSource.TOUCHSCREEN
+            moving["claimed"] = False
+            moving["on"] = not touch and self.is_1to1_zoom and self.pan_group.drag_begin()
+
+        def update(gesture, dx, dy) -> None:
+            if not moving["on"]:
+                return
+            if not moving["claimed"]:
+                threshold = Gtk.Settings.get_default().get_property("gtk-dnd-drag-threshold")
+                if abs(dx) < threshold and abs(dy) < threshold:
+                    return
+                moving["claimed"] = True
+                gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            self.pan_group.drag_to(dx, dy)
+
+        drag.connect("drag-begin", begin)
+        drag.connect("drag-update", update)
+        scrolled.add_controller(drag)
+
+    def _make_double_click_zoom(self, image_area, picture) -> None:
+        """Double-click the active photo: zoom to 100 % at the pointer, or back to Fit when zoomed."""
+        click = Gtk.GestureClick()
+        click.set_name("double-click-zoom")
+        click.set_button(1)
+
+        def released(_gesture, n_press, x, y) -> None:
+            if n_press != 2:
+                return
+            if self.is_1to1_zoom:
+                self.reset_zoom()
+                return
+            paintable = picture.get_paintable()
+            width = paintable.get_intrinsic_width() if paintable is not None else 0
+            height = paintable.get_intrinsic_height() if paintable is not None else 0
+            if width <= 0 or height <= 0:
+                return  # nothing decoded yet: there is no photo under the pointer to zoom into
+            self.toggle_zoom(
+                focus=pointer_focus(x, y, image_area.get_width(), image_area.get_height(), width / height)
+            )
+
+        click.connect("released", released)
+        image_area.add_controller(click)
 
     def _make_frame_clickable(self, frame, slot_offset: int) -> None:
         """Click a neighbour to make it the active photo (plan 2.6)."""

@@ -86,7 +86,7 @@ class PhotoSelectorApplication(Adw.Application if HAS_GI else object):
             ("about", self._on_action_about, []),
             ("shortcuts", self._on_action_shortcuts, ["<Control>question", "question"]),
             ("statistics", self._on_action_statistics, ["<Control>l"]),
-            ("quit", lambda a, p: self.quit(), ["<Control>q"]),
+            ("quit", self._on_action_quit, ["<Control>q"]),
         ]
         for name, callback, accels in actions:
             action = Gio.SimpleAction.new(name, None)
@@ -100,6 +100,21 @@ class PhotoSelectorApplication(Adw.Application if HAS_GI else object):
             lab_action = Gio.SimpleAction.new("lab-checkpoint", GLib.VariantType.new("s"))
             lab_action.connect("activate", self._on_action_lab_checkpoint)
             self.add_action(lab_action)
+
+    def _on_action_quit(self, action, param) -> None:
+        """Quit the way closing the windows does, so a running file operation finishes first.
+
+        ``Application.quit()`` ends the process at once and skips each window's close request,
+        which holds the close until the queued Moves, Copies and Trashes ran. Closing the windows
+        runs that request; the application ends when the last one is gone (a second Ctrl+Q while
+        one is still waiting closes it anyway). With no window there is nothing to wait for.
+        """
+        windows = list(self.get_windows())
+        if not windows:
+            self.quit()
+            return
+        for window in windows:
+            window.close()
 
     def _on_action_lab_checkpoint(self, action, param) -> None:
         if self._lab_recorder is not None:
