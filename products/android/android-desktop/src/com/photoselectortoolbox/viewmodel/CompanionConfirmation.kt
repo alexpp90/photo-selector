@@ -17,7 +17,7 @@ data class SpokenText(val visible: UiText, val spoken: UiText)
 
 /**
  * File-action confirmations that name the photo, its companions and where it went
- * ([USER 2026-11-12] decision #33 (1)): "Moved IMG_0001 +2 · Selection", spoken "Moved
+ * (decision #33 (1) of 2026-11-12): "Moved IMG_0001 +2 · Selection", spoken "Moved
  * IMG_0001.JPG and 2 companion files to Selection". One formatter for the card and the delete
  * dialog, visible and spoken together, so the two cannot drift.
  *

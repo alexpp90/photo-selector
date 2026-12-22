@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 /**
  * The Material 3 date picker is ~400 dp tall; the manifest's smallest window is 600 x 480 dp,
  * where the dialog cannot show it whole. The picker scrolls inside the dialog, so every day is
- * still reachable (REQ-AND-WORKFLOW.07, `[USER 2026-11-04]` "jump to a date").
+ * still reachable (REQ-AND-WORKFLOW.07, jump to a date, decision of 2026-11-04).
  */
 @Requirement("REQ-AND-WORKFLOW.07")
 @RunWith(AndroidJUnit4::class)

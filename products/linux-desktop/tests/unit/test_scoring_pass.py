@@ -199,7 +199,7 @@ def _sweep_messages(tmp_path, count, scored=()):
 
 
 def test_the_sweep_says_how_many_more_it_scored_in_the_outcome_line(tmp_path):
-    """[USER 2026-11-12] decision #33 (4): "Scored N more", "Scored 1 more", nothing at 0."""
+    """Decision #33 (4) of 2026-11-12: "Scored N more", "Scored 1 more", nothing at 0."""
     assert _sweep_messages(tmp_path, 15, scored=(0, 1)) == [("Scored 13 more", "status")]
     assert _sweep_messages(tmp_path, 3, scored=(0, 1)) == [("Scored 1 more", "status")]
     assert _sweep_messages(tmp_path, 3, scored=(0, 1, 2)) == []

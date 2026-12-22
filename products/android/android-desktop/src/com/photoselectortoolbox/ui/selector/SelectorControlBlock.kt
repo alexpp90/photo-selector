@@ -123,8 +123,8 @@ import com.photoselectortoolbox.domain.interaction.SelectorShortcut
  *    the counter *first*, so the one fact that locates the user is the one that
  *    cannot be scrolled out of sight. It is never silently clipped.
  *
- * FULL without the locator row no longer exists (`[USER 2026-11-04]`: Sort and Go to
- * must be findable). The row is a fixed 48 dp, so the frames never pay for it: it is
+ * FULL without the locator row no longer exists (decision of 2026-11-04: Sort and
+ * Go to must be findable). The row is a fixed 48 dp, so the frames never pay for it: it is
  * priced inside the block, which sits on the non-binding axis of row 1.
  *
  * The state is exposed as a marker tag on a wrapper (`control_block_full`,

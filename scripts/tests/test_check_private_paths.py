@@ -47,6 +47,34 @@ class ViolationsTest(unittest.TestCase):
         ]), [])
 
 
+# Built from two halves so this file does not carry the marker it tests.
+MARK = "[US" "ER"
+
+
+class MarkerViolationsTest(unittest.TestCase):
+    def test_marker_with_a_date_is_denied_with_its_line(self):
+        files = {"a.kt": f"x\n// ({MARK} 2026-11-12] decision #16)\n".encode()}
+        found = cpp.marker_violations(list(files), files.__getitem__)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("a.kt:2 "))
+
+    def test_bare_and_ellipsis_markers_are_denied(self):
+        files = {"a.md": f"by {MARK}] requirements".encode(), "b.py": f"the {MARK} …] ones".encode()}
+        self.assertEqual(len(cpp.marker_violations(list(files), files.__getitem__)), 2)
+
+    def test_plain_references_pass(self):
+        files = {
+            "a.kt": b"// decision #16 of 2026-11-12, REQ-AND-RATING.01",
+            "b.txt": b"USER_MARK, [USERNAME], user report 2026-11-03",
+            "c.png": b"\x89PNG\x00\xff",
+        }
+        self.assertEqual(cpp.marker_violations(list(files), files.__getitem__), [])
+
+    def test_this_repository_is_clean(self):
+        paths = cpp.list_paths(staged=False)
+        self.assertEqual(cpp.marker_violations(paths, lambda p: cpp.read_blob(p, staged=False)), [])
+
+
 class GitignoreTest(unittest.TestCase):
     def test_claude_outputs_is_ignored(self):
         repo = Path(__file__).resolve().parents[2]
@@ -72,6 +100,22 @@ class TrackedFixtureTest(unittest.TestCase):
                 cpp.REPO_ROOT = original
             self.assertEqual(len(found), 1)
             self.assertIn("Claude outputs/x", found[0])
+
+    def test_staged_marker_fails_the_staged_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            (repo / "Note.kt").write_text(f"// {MARK} 2026-11-04]: quoted words\n")
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            (repo / "Note.kt").write_text("// clean in the work tree, not in the index\n")
+            original = cpp.REPO_ROOT
+            cpp.REPO_ROOT = repo
+            try:
+                staged = cpp.list_paths(staged=True)
+                found = cpp.marker_violations(staged, lambda p: cpp.read_blob(p, staged=True))
+            finally:
+                cpp.REPO_ROOT = original
+            self.assertEqual(found, ["Note.kt:1  (maintainer requirement marker: cite the decision or REQ id instead)"])
 
 
 if __name__ == "__main__":

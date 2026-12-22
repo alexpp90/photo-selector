@@ -43,7 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The Setup row *Write ratings into photos* (`[USER 2026-11-12]` decision #16): one switch
+ * The Setup row *Write ratings into photos* (decision #16 of 2026-11-12): one switch
  * bound to `SettingsRepository.writeRatingsIntoPhotos`, showing the stored value (off on a new
  * install), writing it through `setWriteRatingsIntoPhotos`, and ignoring a sideways drag that
  * ends on it — the setting changes the user's original JPEGs, so it never flips by accident.

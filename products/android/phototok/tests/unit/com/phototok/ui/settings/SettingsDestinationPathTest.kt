@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * REQ-TOK-FEATURE.23 (`[USER 2026-11-04]`, "I do not understand where the pictures go"): the
+ * REQ-TOK-FEATURE.23 (decision of 2026-11-04: say where photos go): the
  * Selection and swipe-left folder rows show where photos go as a readable path — the custom
  * folder's, or "In source folder · …" with the open folder's — and say when a custom folder's
  * access was lost, with Re-select. 360 dp, font scale 2.0, English and German. The one-line policy

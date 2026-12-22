@@ -43,8 +43,8 @@ data class SystemTrashUiState(
 )
 
 /**
- * Finalised deletes of MediaStore-indexed phone photos go to the system bin ([USER 2026-11-12]
- * decision #13, REQ-TOK-GESTURE.03); everything else stays a permanent delete.
+ * Finalised deletes of MediaStore-indexed phone photos go to the system bin (decision
+ * #13 of 2026-11-12, REQ-TOK-GESTURE.03); everything else stays a permanent delete.
  *
  * Finalisation runs on the application scope and may outlive the ViewModel and the Activity
  * (REQ-TOK-ARCH.08), but the consent dialog needs an Activity. So this singleton holds the

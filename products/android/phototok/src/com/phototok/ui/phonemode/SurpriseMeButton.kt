@@ -19,7 +19,7 @@ import com.phototok.R
 import com.phototok.ui.components.NameTooltip
 
 /**
- * Casual's "surprise me" ([USER 2026-11-12] decision #14): an icon-only toggle (REQ-TOK-UX.02),
+ * Casual's "surprise me" (decision #14 of 2026-11-12): an icon-only toggle (REQ-TOK-UX.02),
  * outlined while off and filled while on, so the state is a shape and never colour alone. Spoken
  * "Surprise me" with the state "On" / "Off"; the long-press tooltip names it.
  */

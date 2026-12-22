@@ -15,7 +15,7 @@ enum class GuideAnchor {
     LOGO,
     DONE_WITH_CARD,
     RELOAD,
-    /** Casual "surprise me", phone and cloud only ([USER 2026-11-12] decision #14). */
+    /** Casual "surprise me", phone and cloud only (decision #14 of 2026-11-12). */
     SURPRISE,
     HELP,
     INFO,

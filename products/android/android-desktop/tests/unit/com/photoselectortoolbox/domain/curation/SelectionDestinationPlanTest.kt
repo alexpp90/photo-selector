@@ -13,7 +13,7 @@ import org.junit.Test
 
 /**
  * Where Copy and Move put a photo, and what Settings says about it — one resolution
- * for both (`[USER 2026-11-04]` "where the pictures go", REQ-AND-PLATFORM.06,
+ * for both (decision of 2026-11-04, REQ-AND-PLATFORM.06,
  * REQ-AND-WORKFLOW.01/.02).
  */
 @Requirement("REQ-AND-PLATFORM.06", "REQ-AND-WORKFLOW.01", "REQ-AND-WORKFLOW.02")

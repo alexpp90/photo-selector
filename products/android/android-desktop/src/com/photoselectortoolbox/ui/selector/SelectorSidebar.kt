@@ -260,7 +260,7 @@ fun SelectorSidebar(
 
         // ── App destinations — what was in the NavigationRail ────────────
         // Cull, Stats, Tools, Setup: one desk, with Learn and Dupes behind Tools
-        // ([USER 2026-11-12] decision #18).
+        // (decision #18 of 2026-11-12).
         NavEntry.all.forEach { entry ->
             when (entry) {
                 is NavEntry.Destination -> SidebarItem(

@@ -12,7 +12,7 @@ import com.photoselectortoolbox.testing.en
 
 /**
  * File-action confirmations name the photo, its companions and the destination, on screen and
- * spoken ([USER 2026-11-12] decision #33 (1), UX notes F-33.1).
+ * spoken (decision #33 (1) of 2026-11-12, UX notes F-33.1).
  */
 @Requirement("REQ-AND-LAYOUT.21")
 class CompanionConfirmationTest {

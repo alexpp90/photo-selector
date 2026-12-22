@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PhotoSelectorKit
 
-/// [USER 2026-11-12] decision #23 (Activity list), #24 (clean view on F) and #33 item 5 (the visible
+/// Decision #23 of 2026-11-12 (Activity list), #24 (clean view on F) and #33 item 5 (the visible
 /// Statistics entry point).
 @Suite("Activity list, clean view and the Statistics entry")
 @MainActor

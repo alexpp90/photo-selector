@@ -558,7 +558,7 @@ private fun KeyRow(row: GestureRow, compact: Boolean) {
 
 /**
  * The guide's rows for the sidebar's lower half, one per cell and in its order: Cull leads, and
- * Learn and Dupes are named under Tools ([USER 2026-11-12] decision #18).
+ * Learn and Dupes are named under Tools (decision #18 of 2026-11-12).
  */
 internal fun screenLegend(): List<LegendRow> =
     NavEntry.all.map { entry -> LegendRow(label = entry.label, meaning = entry.meaning) }

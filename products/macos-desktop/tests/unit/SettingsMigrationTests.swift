@@ -191,7 +191,7 @@ struct SettingsMigrationTests {
     }
 
     // MARK: - Aesthetics scoring is off for a new install and stays on for an existing one
-    // ([USER 2026-11-12] decision #21). Each earlier schema is a store a released version wrote.
+    // (decision #21 of 2026-11-12). Each earlier schema is a store a released version wrote.
 
     @Test("A new install: aesthetics off, nothing written but the marker")
     func newInstallAestheticsOff() {

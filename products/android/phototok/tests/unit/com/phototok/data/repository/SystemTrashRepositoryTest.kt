@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The system bin's consent requests ([USER 2026-11-12] decision #13): which files go to the bin,
+ * The system bin's consent requests (decision #13 of 2026-11-12): which files go to the bin,
  * one held request per finalisation until an Activity launches it, the read-back after an OK, and
  * the notice with Retry after a decline.
  */

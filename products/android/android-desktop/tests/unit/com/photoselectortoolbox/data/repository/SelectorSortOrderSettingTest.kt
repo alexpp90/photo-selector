@@ -15,7 +15,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * The persisted selector sort order (`selector_sort_order`, `[USER 2026-11-02]`).
+ * The persisted selector sort order (`selector_sort_order`, decision of 2026-11-02).
  *
  * The read rule is checked on [SettingsRepository.selectorSortOrderOf] with
  * hand-built [androidx.datastore.preferences.core.Preferences], because the

@@ -45,7 +45,7 @@ import com.phototok.domain.DeleteSplit
 
 /**
  * Direct Delete Confirmation (REQ-TOK-GESTURE.03), shown before a swipe-left delete while the
- * confirmation is on. It says per source what happens ([USER 2026-11-12] decision #13): "Move to
+ * confirmation is on. It says per source what happens (decision #13 of 2026-11-12): "Move to
  * Trash?" when every file of the photo goes to the system bin, "Delete permanently?" where there is
  * none (SD card, USB, cloud), and for a photo whose companions have no bin the file count with
  * "1 to Trash · 1 permanent". It never claims a bin where none exists.
@@ -137,7 +137,7 @@ fun DirectDeleteDialog(
 }
 
 /**
- * Launches the system bin's consent requests ([USER 2026-11-12] decision #13) from this Activity
+ * Launches the system bin's consent requests (decision #13 of 2026-11-12) from this Activity
  * and shows "N not deleted" with Retry after a decline. The requests are held by a singleton
  * (`SystemTrashRepository`), so a batch finalised while no Activity was shown is launched as soon as
  * one collects it (only while started). [launch] replaces the system launcher in tests; null uses

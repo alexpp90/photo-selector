@@ -26,8 +26,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The lit ★ chip on a photo is where people looked for their favourites (usability panel
  * 2026-10-24: three of four reached for it, none found the bar button): a tap opens the Favourites
- * list, also when swipe right copies to Selection. Its look is unchanged ([USER 2026-11-12]
- * decision #33 (2)); the target is 48 dp, and TalkBack hears what a tap does.
+ * list, also when swipe right copies to Selection. Its look is unchanged (decision
+ * #33 (2) of 2026-11-12); the target is 48 dp, and TalkBack hears what a tap does.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

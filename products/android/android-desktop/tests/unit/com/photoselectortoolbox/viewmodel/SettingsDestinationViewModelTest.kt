@@ -40,9 +40,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * "Where photos go" in Settings, through [SettingsViewModel] (`[USER 2026-11-04]` "There
- * should be a selection: Custom Path or Working folder with the full transparency what
- * that folder is currently").
+ * "Where photos go" in Settings, through [SettingsViewModel] (REQ-AND-WORKFLOW.02,
+ * decision of 2026-11-04: Custom folder or Working folder, and the folder each one
+ * currently is).
  */
 @Requirement("REQ-AND-WORKFLOW.02", "REQ-AND-PLATFORM.06")
 @OptIn(ExperimentalCoroutinesApi::class)

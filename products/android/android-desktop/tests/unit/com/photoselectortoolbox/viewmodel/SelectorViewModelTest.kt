@@ -352,7 +352,7 @@ class SelectorViewModelTest {
 
     @Test
     fun `a custom destination folder is named in the confirmation and the filing hint`() = runTest {
-        // [USER 2026-11-04]: "I do not understand where the pictures go when they get moved."
+        // REQ-AND-WORKFLOW.02 (decision of 2026-11-04): say where moved photos go.
         // The sentence names the user's folder, not only the Selection folder inside it.
         val keepers = "content://com.android.externalstorage.documents/tree/primary%3APictures%2FKeepers"
         customDestinationFlow.value = keepers
@@ -863,7 +863,7 @@ class SelectorViewModelTest {
     }
 
     /**
-     * [USER 2026-11-12] decision #33 (1): the card names the photo, its companions and where they
+     * Decision #33 (1) of 2026-11-12: the card names the photo, its companions and where they
      * went, and a screen reader hears the files spelled out. A copy says "Copied".
      */
     @Test

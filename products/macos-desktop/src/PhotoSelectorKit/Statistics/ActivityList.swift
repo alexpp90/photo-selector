@@ -1,6 +1,6 @@
 import Foundation
 
-/// One line of the Activity list ([USER 2026-11-12] decision #23): a decision that stands.
+/// One line of the Activity list (decision #23 of 2026-11-12): a decision that stands.
 public struct ActivityRow: Identifiable, Equatable, Sendable {
     public let id: UUID
     /// SF Symbol of the verb: `arrow.right.circle` move, `doc.on.doc` copy, `trash` trash.

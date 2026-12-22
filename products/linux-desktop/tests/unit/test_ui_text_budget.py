@@ -15,7 +15,7 @@ file operations and errors, ``snackbar`` for the info toasts. Blitzlens is Engli
 the English limits apply. Tooltips and accessible names are spoken text and are not counted.
 
 Adheres to:
-- R-LINUX-UI-10: Tactile bottom action bar (labels: `[USER 2026-10-24]` two words, keys in tooltips)
+- R-LINUX-UI-10: Tactile bottom action bar (labels: two words, keys in tooltips; decision of 2026-10-24)
 """
 
 import ast
@@ -64,7 +64,7 @@ def violations(element: str, text: str):
     return found
 
 
-#: [USER 2026-11-12] decision #27 wins over the two-word action budget for this one string
+#: Decision #27 of 2026-11-12 wins over the two-word action budget for this one string
 #: (docs/shared/UI_TEXT.md: an exception is written down in the product's design guide; here and
 #: in R-LINUX-UI-10). Nothing else is exempt.
 ACTION_BUDGET_EXCEPTIONS = {"Move to Selection"}

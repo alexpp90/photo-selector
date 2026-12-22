@@ -3,7 +3,7 @@ package com.phototok.domain
 import com.photoselector.core.storage.SourceKind
 
 /**
- * Casual's one "surprise me" control ([USER 2026-11-12] decision #14, REQ-TOK-FEATURE.20): unseen
+ * Casual's one "surprise me" control (decision #14 of 2026-11-12, REQ-TOK-FEATURE.20): unseen
  * photos first, shuffled, for this visit of the folder only. Newest first stays the order every
  * open starts with, and a card keeps its order (a camera card is a shoot, UC-2), so it is offered
  * only in Casual and only for the phone and cloud sources. Pro has Feed order in Settings instead.

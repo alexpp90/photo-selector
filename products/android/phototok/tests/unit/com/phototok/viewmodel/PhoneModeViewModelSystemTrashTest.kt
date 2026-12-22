@@ -44,7 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Finalised deletes through the system bin ([USER 2026-11-12] decision #13), wired as the app
+ * Finalised deletes through the system bin (decision #13 of 2026-11-12), wired as the app
  * ships them: the real [PhoneModeViewModel] and [SystemTrashRepository] over a fake MediaStore.
  * Phone photos MediaStore indexes go to the bin after one consent per finalisation; SD card, USB
  * and cloud files, and files MediaStore does not index, are deleted permanently.
