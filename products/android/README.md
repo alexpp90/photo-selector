@@ -39,6 +39,10 @@ If you add a module, apply the plugin; if you change the layout, change the plug
 The plugin also fails the build on new Android Lint, detekt and ktlint findings; what existed when
 those gates were introduced is in each module's `lint-baseline.xml` and `config/*-baseline.xml`.
 
+ktlint's baseline names findings by line number. When `ktlintCheck` reports code you did not touch,
+run `python3 scripts/ktlint_baseline_remap.py` from the repository root: it moves the entries to
+where their lines are now. Lines you changed lose their entry and have to be clean.
+
 ## Commands
 
 ```bash
