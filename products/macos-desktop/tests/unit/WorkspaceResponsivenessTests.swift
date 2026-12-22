@@ -304,7 +304,7 @@ struct ProgressiveLoadingTests {
         let root = try tempDir("Excluded")
         defer { try? FileManager.default.removeItem(at: root) }
         try Data("x".utf8).write(to: root.appendingPathComponent("KEEP.JPG"))
-        for folder in ["Selection", "selected", "phototok_selection", "PhotoTok_LeftSwipe"] {
+        for folder in ["Selection", "selected", "phototok_selection", "PhotoTok_LeftSwipe", "Jackpix_LeftSwipe"] {
             let dir = root.appendingPathComponent(folder, isDirectory: true)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try Data("x".utf8).write(to: dir.appendingPathComponent("SKIP.JPG"))

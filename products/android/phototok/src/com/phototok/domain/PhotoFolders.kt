@@ -6,7 +6,7 @@ package com.phototok.domain
  */
 object PhotoFolders {
     const val SELECTION = "Selection"
-    const val LEFT_SWIPE = "PhotoTok_LeftSwipe"
+    const val LEFT_SWIPE = "Jackpix_LeftSwipe"
 
     /**
      * Where a Casual-mode swipe right on an SD card or camera copies to: this subfolder of the
@@ -27,6 +27,8 @@ object PhotoFolders {
         "selected",
         "final",
         "phototok_selection",
+        LEFT_SWIPE.lowercase(),
+        // The name of this folder until 0.7.1: still on disk, still not new photos.
         "phototok_leftswipe",
         // Casual SD/camera imports land in DCIM/Camera/Jackpix; the Camera source never re-ingests them.
         CASUAL_IMPORT.lowercase(),

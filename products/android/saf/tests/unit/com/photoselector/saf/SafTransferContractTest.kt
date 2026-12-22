@@ -498,15 +498,15 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
         assertTrue(File(rootDir, "Selection/${SafTransferEngine.SELECTION_MARKER_FILE_NAME}").exists())
     }
 
-    // TOK: default left-swipe copy lands flat in PhotoTok_LeftSwipe (the folder name is the caller's)
+    // TOK: default left-swipe copy lands flat in Jackpix_LeftSwipe (the folder name is the caller's)
     @Test
     fun `the destination folder name is the caller's`() = runTest {
         File(rootDir, "DSC_0007.JPG").writeText("payload")
 
-        assertTrue(copy("DSC_0007.JPG", sorting = false, folderName = "PhotoTok_LeftSwipe").success)
+        assertTrue(copy("DSC_0007.JPG", sorting = false, folderName = "Jackpix_LeftSwipe").success)
 
-        assertTrue(File(rootDir, "PhotoTok_LeftSwipe/DSC_0007.JPG").exists())
-        assertEquals(listOf("DSC_0007.JPG", "PhotoTok_LeftSwipe"), rootDir.list()!!.sorted())
+        assertTrue(File(rootDir, "Jackpix_LeftSwipe/DSC_0007.JPG").exists())
+        assertEquals(listOf("DSC_0007.JPG", "Jackpix_LeftSwipe"), rootDir.list()!!.sorted())
     }
 
     // Android Desktop's second pass: the folder name may depend on the resolved destination root.
