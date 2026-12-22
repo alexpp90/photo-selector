@@ -731,7 +731,7 @@ class CanvasView(Gtk.Box if HAS_GI else object):
     def _role_pill(role: str, is_active: bool):
         """ACTIVE is a word; PREVIOUS and NEXT are arrows, never the letters P/N that read as keys.
 
-        [USER 2026-11-12] decision #33 (3): the glyph is ``go-previous-symbolic`` / ``go-next-symbolic``
+        Decision #33 (3) of 2026-11-12: the glyph is ``go-previous-symbolic`` / ``go-next-symbolic``
         with the spoken name "Previous photo" / "Next photo".
         """
         if is_active or role not in ROLE_GLYPHS:

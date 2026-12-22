@@ -64,7 +64,7 @@ internal object ClearProgressAnnouncement {
 }
 
 /**
- * Delete all on a card, while it runs ([USER 2026-11-16] D2, REQ-TOK-FEATURE.15): a sheet that
+ * Delete all on a card, while it runs (D2 of 2026-11-16, REQ-TOK-FEATURE.15): a sheet that
  * neither a swipe nor a tap beside it closes, with a determinate bar, "done / total" and one
  * Cancel. Cancel (and Back) stops the run between two files; until the file in hand returns the
  * button reads "Cancelling…" and is disabled. The feed under the sheet takes no input.

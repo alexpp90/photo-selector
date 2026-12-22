@@ -8,7 +8,7 @@ separation is what makes the review a user's view instead of another code review
 A walk can be captured several times (`usability-capture --locale de-DE --font-scale 2.0`). Each
 persona reviews the variant its file names (`<!-- setup: de-DE@2.0 -->`, the phone that persona
 would have), so English and German, normal and large text are all seen by someone. Only the
-moderator gets the binding requirements (`[USER …]`, from
+moderator gets the binding requirements (those the maintainer stated, from
 `private/scripts/check_requirement_enforcement.py`) as a checklist, together with the measured
 text load per screen and per control (`textload.py`) of every variant.
 """
@@ -103,7 +103,7 @@ REQUIREMENTS_PRODUCT = {"macos": "macos-desktop", "linux": "linux-desktop"}
 
 
 def binding_requirements(product: str, root: Path | None = None) -> list[dict[str, Any]]:
-    """The product's `[USER …]` requirements from the private overlay, or [] in a public clone."""
+    """The product's maintainer-stated requirements from the private overlay, or [] in a public clone."""
     scripts = (root or repo_root()) / "private" / "scripts"
     if not (scripts / "check_requirement_enforcement.py").is_file():
         return []

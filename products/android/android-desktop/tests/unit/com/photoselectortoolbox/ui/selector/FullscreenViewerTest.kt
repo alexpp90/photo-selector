@@ -499,7 +499,7 @@ class FullscreenViewerTest {
      * REQ-AND-THEME.04: the flash says the confirmation card's sentence. Into a custom folder the
      * card names it ("Moved a · «Keepers › Selection»"), and the flash used to say "Moved to
      * Selection" because it built its own label from the folder name alone. Both come from
-     * `CompanionConfirmation` ([USER 2026-11-12] decision #33 (1)).
+     * `CompanionConfirmation` (decision #33 (1) of 2026-11-12).
      */
     @Test
     fun `the flash says what the selector's confirmation says for a custom destination`() {

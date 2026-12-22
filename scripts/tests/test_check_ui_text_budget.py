@@ -140,7 +140,7 @@ class BudgetDebt(unittest.TestCase):
                          [("stale-debt", "action_delete"), ("stale-debt", "action_gone")])
 
     def test_frameduel_is_binding_and_clean(self) -> None:
-        # [USER 2026-11-12] decision #34 (FD-L10N): Frameduel's strings are resources with German.
+        # Decision #34 of 2026-11-12 (FD-L10N): Frameduel's strings are resources with German.
         cfg = chk.load_config()
         self.assertEqual(cfg["products"]["android-desktop"]["mode"], "fail")
         result = chk.run(cfg, REPO)["android-desktop"]

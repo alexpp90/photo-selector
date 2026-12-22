@@ -17,7 +17,7 @@ STUBBED = is_stubbed(window_module)
 
 
 def test_action_buttons_have_at_most_two_words_and_the_key_is_in_the_tooltip():
-    """[USER 2026-11-12] decision #27: "Move to Selection" is the one three-word label."""
+    """Decision #27 of 2026-11-12: "Move to Selection" is the one three-word label."""
     bar = ActionBarView(viewmodel=CullingWorkspaceViewModel())
     labels = {n: getattr(bar, n).get_label() for n in ("btn_copy", "btn_trash", "btn_undo")}
     assert labels == {"btn_copy": "Copy", "btn_trash": "Trash", "btn_undo": "Undo"}
@@ -188,7 +188,7 @@ def test_outcomes_and_a_growing_queue_are_announced_once(monkeypatch):
 
 @pytest.mark.skipif(STUBBED, reason="needs real Gtk")
 def test_statistics_has_a_header_button_left_of_the_primary_menu():
-    """[USER 2026-11-12] decision #33 (5): a visible entry point, name and tooltip, action app.statistics."""
+    """Decision #33 (5) of 2026-11-12: a visible entry point, name and tooltip, action app.statistics."""
     from photo_selector_linux.ui.window import MainWindow
 
     win = MainWindow()

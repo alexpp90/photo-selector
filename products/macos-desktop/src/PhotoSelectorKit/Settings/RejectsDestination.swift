@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where Delete puts a reject: the macOS Trash (default) or a `Rejected` folder inside the folder
-/// being culled ([USER 2026-11-12] decision #20). The folder is excluded from every scan and from
+/// being culled (decision #20 of 2026-11-12). The folder is excluded from every scan and from
 /// the Duplicate Finder (REQ-MAC-EXIF.06), and Undo moves the photo back from it.
 public enum RejectsDestination: String, CaseIterable, Sendable {
     case trash

@@ -1,5 +1,5 @@
 """Pan the 100 % view from the keyboard, linked across panes, and click a frame to make it active
-(plan 2.1, 2.6; [USER 2026-11-12] UX notes B-2.1)."""
+(plan 2.1, 2.6; UX notes B-2.1 of 2026-11-12)."""
 
 from unittest.mock import MagicMock
 

@@ -1457,7 +1457,7 @@ internal fun FavouriteBadge(synced: Boolean, onOpen: (() -> Unit)? = null) {
     )
     val openLabel = stringResource(R.string.cd_open_favourites)
     // The lit chip is where people look for their favourites (usability panel 2026-10-24): a tap
-    // opens the Favourites list. Its look is unchanged ([USER 2026-11-12] decision #33 (2)); the
+    // opens the Favourites list. Its look is unchanged (decision #33 (2) of 2026-11-12); the
     // 48 dp target reaches beyond the small pill.
     val open = if (onOpen == null) Modifier else Modifier
         .minimumInteractiveComponentSize()

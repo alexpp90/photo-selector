@@ -127,7 +127,7 @@
       "mode": "fail",
       "res": "products/android/android-desktop/res",
       "src": "products/android/android-desktop/src",
-      "budget_debt_doc": "Frameduel's English copy that predates its strings becoming resources ([USER 2026-11-12] decision #34, FD-L10N): over budget until a copy pass rewords it. Each key still needs its German entry; a key that fits again is reported as stale-debt. setting_title_raw_jpeg_folders, setting_summary_no_folder_open and setting_title_write_ratings_into_photos are worded by [USER] requirements.",
+      "budget_debt_doc": "Frameduel's English copy that predates its strings becoming resources (decision #34 of 2026-11-12, FD-L10N): over budget until a copy pass rewords it. Each key still needs its German entry; a key that fits again is reported as stale-debt. setting_title_raw_jpeg_folders, setting_summary_no_folder_open and setting_title_write_ratings_into_photos are worded by maintainer-stated requirements.",
       "budget_debt": [
         "action_all_lessons",
         "action_back_to_cull",

@@ -105,7 +105,7 @@ class SettingsRepository @Inject constructor(
         const val DEFAULT_TV_DISPLAY_SCALE_ENABLED = false
 
         /**
-         * Off for a new install (`[USER 2026-11-12]` decision #16): a rating does not change the
+         * Off for a new install (decision #16 of 2026-11-12): a rating does not change the
          * photo unless asked to. An earlier install keeps writing ([WriteRatingsIntoPhotosMigration]).
          */
         const val DEFAULT_WRITE_RATINGS_INTO_PHOTOS = false

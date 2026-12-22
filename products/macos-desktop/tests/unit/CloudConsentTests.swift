@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PhotoSelectorKit
 
-/// REQ-MAC-CLOUD.01 ([USER 2026-11-12] decision #26): a cloud folder refuses every full pass (it
+/// REQ-MAC-CLOUD.01 (decision #26 of 2026-11-12): a cloud folder refuses every full pass (it
 /// would download each photo) and Delete (there is no Trash to take it back from), with a one-line
 /// reason; nothing is read or deleted, and a refused Trash never shows "Moved to Trash".
 @Suite("Cloud folders: full passes and Delete are refused")

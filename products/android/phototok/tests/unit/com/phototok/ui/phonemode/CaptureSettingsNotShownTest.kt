@@ -27,7 +27,7 @@ import java.io.File
 
 /**
  * Jackpix reads more capture settings through `:core` and shows none of them
- * (REQ-TOK-FEATURE.24, [USER 2026-11-11]): the two camera info cards render the same words
+ * (REQ-TOK-FEATURE.24, decision of 2026-11-11): the two camera info cards render the same words
  * for a photo with every new setting as for one without, in English and German; and no
  * Jackpix source reads one of the new fields.
  */

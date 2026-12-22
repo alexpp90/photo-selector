@@ -15,7 +15,7 @@ public enum LensjetCommand: CaseIterable, Sendable {
     case singleUp, twoUp, threeUp
     case zoom100, linkPan, filmstrip, info, sortBy
     case findDuplicates, statistics, keyboardShortcuts
-    /// Activity: the list of decisions ([USER 2026-11-12] decision #23). Clean View: full screen that
+    /// Activity: the list of decisions (decision #23 of 2026-11-12). Clean View: full screen that
     /// hides the toolbar, the dock and the filmstrip (decision #24).
     case activity, cleanView
 

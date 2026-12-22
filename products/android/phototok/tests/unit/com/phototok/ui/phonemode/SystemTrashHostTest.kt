@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The Activity's side of the system bin ([USER 2026-11-12] decision #13): a request finalised while
+ * The Activity's side of the system bin (decision #13 of 2026-11-12): a request finalised while
  * no Activity showed is launched once one does, once; a decline shows "N not deleted" with Retry.
  */
 @RunWith(RobolectricTestRunner::class)

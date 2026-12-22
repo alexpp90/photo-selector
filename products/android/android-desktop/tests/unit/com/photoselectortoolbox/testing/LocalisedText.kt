@@ -13,7 +13,7 @@ import org.w3c.dom.Element
 /**
  * Frameduel's wording resolved from its own resource files (`res/values/strings.xml` and the
  * German twin) on the plain JVM, so a behaviour test can say "the message names the folder"
- * without re-typing the English sentence (`[USER 2026-11-12]` decision #34), with or without
+ * without re-typing the English sentence (decision #34 of 2026-11-12), with or without
  * Robolectric. It reads the files the app ships, maps ids to names through `R`, and formats the
  * way `Resources.getString` does; English and German plurals both pick `one` for 1 and `other`
  * otherwise.

@@ -257,7 +257,7 @@ data class SelectorUiState(
     val secondPassFolderName: String? = null,
     /**
      * The name of the custom destination folder when Copy and Move file into one
-     * (`[USER 2026-11-04]`), else null. The confirmation and the filing hint name it.
+     * (decision of 2026-11-04), else null. The confirmation and the filing hint name it.
      */
     val customDestinationName: String? = null,
     /** Whether RAW and JPEG are filed into subfolders (persisted). */
@@ -321,7 +321,7 @@ data class SelectorUiState(
         get() = tally.remaining(images.map { it.uri })
 
     /**
-     * Every photo of the folder has a decision ([USER 2026-11-12] decision #29): a copied photo is
+     * Every photo of the folder has a decision (decision #29 of 2026-11-12): a copied photo is
      * decided and stays listed, so a folder copied to its end is done although photos remain on
      * screen. Not while the folder is still being listed — more photos may come.
      */

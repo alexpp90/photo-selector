@@ -480,7 +480,7 @@ class SelectorSortJumpViewModelTest {
         assertEquals("IMG_1", viewModel.current())
     }
 
-    // ── Go to a date ([USER 2026-11-04]) ─────────────────────────────────
+    // ── Go to a date (decision of 2026-11-04) ─────────────────────────────────
 
     private val berlin: ZoneId = ZoneId.of("Europe/Berlin")
 

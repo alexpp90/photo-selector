@@ -8,8 +8,8 @@ import com.photoselectortoolbox.ui.text.resolve
 
 /**
  * A string of the app under test in the device's language, so an instrumented test never
- * re-types the wording and passes on a German device as on an English one (`[USER 2026-11-12]`
- * decision #34; the lab devices run German).
+ * re-types the wording and passes on a German device as on an English one (decision
+ * #34 of 2026-11-12; the lab devices run German).
  */
 fun str(@StringRes id: Int, vararg args: Any): String =
     InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)

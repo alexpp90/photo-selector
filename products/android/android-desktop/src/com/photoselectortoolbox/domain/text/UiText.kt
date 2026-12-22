@@ -4,7 +4,7 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 
 /**
- * Wording that has not met a locale yet (`[USER 2026-11-12]` decision #34: Frameduel speaks
+ * Wording that has not met a locale yet (decision #34 of 2026-11-12: Frameduel speaks
  * English and German).
  *
  * The domain and the view models stay free of `Context`, so they hand the UI a string-resource

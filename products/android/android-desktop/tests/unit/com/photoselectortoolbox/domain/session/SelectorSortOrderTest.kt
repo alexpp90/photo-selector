@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The three persisted orders of the selector (`[USER 2026-11-02]`). */
+/** The three persisted orders of the selector (decision of 2026-11-02). */
 @Requirement("REQ-AND-WORKFLOW.06")
 class SelectorSortOrderTest {
 

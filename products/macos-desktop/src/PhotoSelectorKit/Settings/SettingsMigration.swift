@@ -29,7 +29,7 @@ public enum SettingsMigration {
             || (legacySource.map { source in AppSettingsKeys.all.contains { source.object(forKey: $0) != nil } } ?? false)
     }
 
-    /// Aesthetics scoring is off for a new install ([USER 2026-11-12] decision #21); an install that
+    /// Aesthetics scoring is off for a new install (decision #21 of 2026-11-12); an install that
     /// predates that default ran with it on, so it keeps it on unless the user stored a choice, here
     /// or in the pre-rename domain (`migrateIfNeeded` copies that one). Runs once, before
     /// `migrateIfNeeded`, writes nothing for a new install and never overrides a stored value.

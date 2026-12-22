@@ -55,8 +55,8 @@ import com.photoselectortoolbox.viewmodel.DestinationUiState
 import com.photoselectortoolbox.viewmodel.SettingsUiState
 
 /**
- * Settings → **Where photos go** (`[USER 2026-11-04]`: "I do not understand where the pictures
- * go when they get moved"): Working folder or Custom folder as radio rows, the path the next
+ * Settings → **Where photos go** (REQ-AND-WORKFLOW.02, decision of 2026-11-04: say
+ * where moved photos go): Working folder or Custom folder as radio rows, the path the next
  * Copy or Move will use under the chosen one, the Selection folder names, and the RAW and JPEG
  * switch.
  *
