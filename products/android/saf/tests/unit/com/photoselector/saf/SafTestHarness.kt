@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.photoselector.core.format.RawExtensions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -24,7 +25,7 @@ import java.io.File
  * `PhotoExtensions`). A product's real rule is tested in that product.
  */
 object TestSubfolderRule : SelectionSubfolderRule {
-    private val raw = setOf("cr2", "cr3", "arw", "nef", "dng", "raf", "orf", "rw2")
+    private val raw = RawExtensions.ALL
     private val jpeg = setOf("jpg", "jpeg")
 
     override fun subfolderFor(fileName: String, bundleNames: List<String>): SelectionSubfolder {

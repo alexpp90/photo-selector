@@ -150,10 +150,12 @@ fun ComposeContentTestRule.saveScreenshot(surface: String, variant: Variant) {
 class TextLoadChecks(private val rule: ComposeContentTestRule, private val screen: Rect, private val density: Float) {
 
     /** Every clickable control has a 48 dp target (its touch bounds, which include Material's minimum). */
-    fun assertTouchTargets(variant: Variant, surface: String) {
+    fun assertTouchTargets(variant: Variant, surface: String, skipUnplaced: Boolean = false) {
         val minPx = MIN_TARGET_DP * density - 1f
         rule.clickableNodes().forEach { node ->
             val b = node.touchBoundsInRoot
+            // A row of a scrolling list that is not laid out (below the fold) has no size yet.
+            if (skipUnplaced && b.width == 0f && b.height == 0f) return@forEach
             assertTrue(
                 "$surface [$variant]: target of '${node.label()}' is ${b.width / density} x ${b.height / density} dp, needs $MIN_TARGET_DP",
                 b.width >= minPx && b.height >= minPx,

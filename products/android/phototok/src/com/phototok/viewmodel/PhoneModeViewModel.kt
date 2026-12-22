@@ -231,6 +231,7 @@ class PhoneModeViewModel @Inject constructor(
     fun confirmReloadJumpToLatest() = feed.confirmReloadJumpToLatest()
     fun dismissReloadPrompt() = feed.dismissReloadPrompt()
     fun loadDimensionsOfCurrent() = feed.loadDimensionsOfCurrent()
+    fun onActionMenuOpened() = feed.userTookOver()
 
     // ── Transfers, deletes and undo ([TransferUndoHolder]) ──
 
@@ -391,9 +392,7 @@ class PhoneModeViewModel @Inject constructor(
     }
 
     /** Opening the Selection viewer is a flush point: the user is looking at their favourites. */
-    fun onSelectionViewerOpened() {
-        flushSystemFavourites()
-    }
+    fun onSelectionViewerOpened() = flushSystemFavourites()
 
     fun clearFeedback() {
         _uiState.update { it.copy(lastActionFeedback = null) }

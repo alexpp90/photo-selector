@@ -309,29 +309,44 @@ internal class TransferUndoHolder(
             return
         }
         val image = state.images.getOrNull(state.currentIndex) ?: return
+        // A delete counts as navigation: batches stop re-sorting the feed under the dialog.
+        feed.userTookOver()
         if (state.directDeleteConfirmEnabled || settingsRepository.shouldAskDeleteOnce()) {
-            // The dialog says whether this photo's files go to the system bin or for good.
+            // The dialog says whether this photo's files go to the system bin or for good, and
+            // pins them: Delete acts on exactly these, whatever the feed does meanwhile.
             val files = listOf(image) + if (state.moveRelatedFiles) RelatedFiles.deleteBundleOf(state.allImages, image) else emptyList()
+            val pinned = files.map { it.uri }
             viewModelScope.launch {
-                val split = systemTrash.split(files.map { it.uri }, state.sourceKind)
-                _uiState.update { it.copy(confirmDeleteRequested = true, confirmDeleteSplit = split) }
+                val split = systemTrash.split(pinned, state.sourceKind)
+                _uiState.update { it.copy(confirmDeleteRequested = true, confirmDeleteSplit = split, confirmDeleteUris = pinned) }
             }
         } else {
             requestDelete()
         }
     }
 
-    /** Delete in the confirmation dialog; [dontAskAgain] is its "Don't ask" checkbox. */
+    /**
+     * Delete in the confirmation dialog; [dontAskAgain] is its "Don't ask" checkbox. It deletes the
+     * photo the dialog was opened for, found by its URI; when that photo is gone nothing is deleted.
+     */
     fun confirmDelete(dontAskAgain: Boolean) {
-        _uiState.update { it.copy(confirmDeleteRequested = false) }
+        val pinned = _uiState.value.confirmDeleteUris
+        _uiState.update { it.copy(confirmDeleteRequested = false, confirmDeleteUris = emptyList()) }
         settingsRepository.clearAskDeleteOnce()
         if (dontAskAgain) host.updateDirectDeleteConfirm(false)
-        requestDelete()
+        if (pinned.isEmpty()) {
+            requestDelete()
+            return
+        }
+        val index = _uiState.value.images.indexOfFirst { it.uri == pinned.first() }
+        if (index < 0) return
+        if (index != _uiState.value.currentIndex) feed.navigateToImage(index)
+        requestDelete(pinnedUris = pinned.toSet())
     }
 
     /** Cancel in the confirmation dialog: nothing is deleted and the setting is unchanged. */
     fun cancelDelete() {
-        _uiState.update { it.copy(confirmDeleteRequested = false) }
+        _uiState.update { it.copy(confirmDeleteRequested = false, confirmDeleteUris = emptyList()) }
         settingsRepository.clearAskDeleteOnce()
     }
 
@@ -362,6 +377,8 @@ internal class TransferUndoHolder(
         val state = _uiState.value
         if (state.images.isEmpty()) return
         if (targetUri == null) return
+        // A copy or move counts as navigation too: later batches only append.
+        feed.userTookOver()
 
         val currentImage = state.images[state.currentIndex]
         val related = if (state.moveRelatedFiles) feed.relatedImages(currentImage) else emptyList()
@@ -376,6 +393,9 @@ internal class TransferUndoHolder(
             feed.removeImagesFromLists(targets.map { it.uri }.toSet())
         }
 
+        // Counted before the launch and released in `finally`, so the card choices see it at once
+        // and a cancelled or failed transfer cannot leave them waiting.
+        _uiState.update { it.copy(pendingTransfers = it.pendingTransfers + 1) }
         appScope.launch {
             try {
                 val sortingEnabled = settingsRepository.sortingEnabled.first()
@@ -493,6 +513,8 @@ internal class TransferUndoHolder(
                         lastActionFeedback = ActionFeedback(UiText.of(R.string.error_transfer_failed), isError = true),
                     )
                 }
+            } finally {
+                _uiState.update { it.copy(pendingTransfers = (it.pendingTransfers - 1).coerceAtLeast(0)) }
             }
         }
     }
@@ -522,9 +544,10 @@ internal class TransferUndoHolder(
     /**
      * Swipe left: request delete (pushes onto the bounded LIFO undo stack, `U-18`).
      */
-    fun requestDelete() {
+    fun requestDelete(pinnedUris: Set<String>? = null) {
         val initialState = _uiState.value
         if (initialState.images.isEmpty()) return
+        feed.userTookOver()
 
         feed.onCardDwelled(initialState.images[initialState.currentIndex])
 
@@ -532,7 +555,8 @@ internal class TransferUndoHolder(
         if (state.images.isEmpty()) return
         val imageToDelete = state.images[state.currentIndex]
         val related = if (state.moveRelatedFiles) {
-            RelatedFiles.deleteBundleOf(state.allImages, imageToDelete)
+            // A dialog's files are the ones it listed: a sibling that appeared since is not part of it.
+            RelatedFiles.deleteBundleOf(state.allImages, imageToDelete).filter { pinnedUris == null || it.uri in pinnedUris }
         } else {
             emptyList()
         }
@@ -748,6 +772,8 @@ internal class TransferUndoHolder(
 
     /** Option 1 (default): Keep all files on card. */
     fun keepAllFilesOnCard() {
+        // A copy still running means the photo exists only on the card: no "safe to unplug" yet.
+        if (_uiState.value.pendingTransfers > 0) return
         _uiState.update {
             it.copy(
                 showCardDoneSheet = false,
@@ -759,6 +785,8 @@ internal class TransferUndoHolder(
 
     /** Option 2: Delete only the photos swiped left during this session. */
     fun deleteQueuedRejectsOnCard() {
+        // A queued reject may be a photo whose copy is still being written: wait for the copy.
+        if (_uiState.value.pendingTransfers > 0) return
         finalizePendingDelete()
         _uiState.update {
             it.copy(
@@ -792,6 +820,8 @@ internal class TransferUndoHolder(
         val state = _uiState.value
         if (state.isDiscovering || state.isLoading) return
         if (state.cardClearProgress != null) return
+        // Copies and moves still running: their sources must not go, and an empty feed is not an empty card yet.
+        if (state.pendingTransfers > 0) return
         val toDelete = state.cardClearTargets
         if (toDelete.isEmpty()) {
             _uiState.update {
