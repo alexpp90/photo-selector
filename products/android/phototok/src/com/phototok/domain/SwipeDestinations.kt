@@ -6,7 +6,7 @@ package com.phototok.domain
  * open and none was chosen, so there is nowhere to copy yet.
  *
  * One resolution for both sides: the feed copies and moves into it, and Settings shows it, so the
- * path a user reads is the path the files go to (REQ-TOK-FEATURE.23, `[USER 2026-11-04]`).
+ * path a user reads is the path the files go to (REQ-TOK-FEATURE.23, decision of 2026-11-04).
  */
 data class SwipeDestination(val treeUri: String?, val subfolder: String, val custom: Boolean)
 

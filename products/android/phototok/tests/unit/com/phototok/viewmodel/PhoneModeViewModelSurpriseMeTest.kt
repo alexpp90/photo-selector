@@ -39,7 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Casual's "surprise me" ([USER 2026-11-12] decision #14): phone and cloud only, unseen photos
+ * Casual's "surprise me" (decision #14 of 2026-11-12): phone and cloud only, unseen photos
  * first and shuffled for this visit, newest first again on the next open, never on a card.
  */
 @OptIn(ExperimentalCoroutinesApi::class)

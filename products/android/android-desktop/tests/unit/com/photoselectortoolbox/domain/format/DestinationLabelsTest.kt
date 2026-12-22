@@ -14,7 +14,7 @@ import com.photoselectortoolbox.testing.en
 import org.robolectric.annotation.Config
 
 /**
- * The words of Settings → "Where photos go" (`[USER 2026-11-04]`): the path line is the
+ * The words of Settings → "Where photos go" (decision of 2026-11-04): the path line is the
  * resolved destination, ending `› RAW · JPEG` only while sorting is on.
  */
 @RunWith(AndroidJUnit4::class)

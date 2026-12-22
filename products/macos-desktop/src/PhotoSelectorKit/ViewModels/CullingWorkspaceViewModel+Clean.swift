@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// Clean view ([USER 2026-11-12] decision #24): `F` is full screen — the same state as `⌃⌘F` — and
+/// Clean view (decision #24 of 2026-11-12): `F` is full screen — the same state as `⌃⌘F` — and
 /// in full screen the toolbar, the dock and the filmstrip are hidden. Every key keeps working
 /// (`T` filmstrip, `I` info, `1 2 3`, `⌘Z`, `M`, `C`, Delete, Space, `?`), so a hidden toggle is never
 /// out of reach; each decision shows a short pill instead of the dock's tally.

@@ -22,7 +22,7 @@ internal val DELETE_DIALOG_TITLE = R.string.dialog_title_delete_image
 
 /**
  * The delete dialog's title: "Delete IMG_0001 +2?", spoken "Delete IMG_0001.JPG and 2 companion
- * files?", where the delete takes companions ([USER 2026-11-12] decision #33 (1)); "Delete image"
+ * files?", where the delete takes companions (decision #33 (1) of 2026-11-12); "Delete image"
  * otherwise. The name is already shortened in the middle, so "+2" is never the part cut.
  */
 @Composable

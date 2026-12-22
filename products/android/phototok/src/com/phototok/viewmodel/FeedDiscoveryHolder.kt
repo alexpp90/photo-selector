@@ -43,7 +43,7 @@ internal data class ActiveFeedConfig(
  * batch fast, append-only merge against every URI ever published), ordering, navigation, seen
  * tracking, Reload and its prompt, EXIF and dimension loading. It writes the view model's one
  * [PhoneModeUiState] (`_uiState`) and launches on the view model's scope, so the screens do not
- * change ([USER 2026-11-12] decision #10).
+ * change (decision #10 of 2026-11-12).
  *
  * [feedEpoch] is the guard every late result checks: it is bumped whenever the visible feed is
  * discarded or rebuilt, and work launched on the application scope compares it before touching
@@ -531,7 +531,7 @@ internal class FeedDiscoveryHolder(
         )
     }
 
-    /** Casual "surprise me" ([USER 2026-11-12] decision #14): unseen photos first, shuffled, this visit only. */
+    /** Casual "surprise me" (decision #14 of 2026-11-12): unseen photos first, shuffled, this visit only. */
     fun toggleSurpriseMe() {
         val s = _uiState.value
         if (s.surpriseMeShown == null) return

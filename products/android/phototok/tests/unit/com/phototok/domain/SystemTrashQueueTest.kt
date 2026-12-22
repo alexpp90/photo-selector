@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The consent-request bookkeeping of the system bin ([USER 2026-11-12] decision #13). */
+/** The consent-request bookkeeping of the system bin (decision #13 of 2026-11-12). */
 @Requirement("REQ-TOK-GESTURE.03")
 class SystemTrashQueueTest {
 

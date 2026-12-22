@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
  * What a swipe does to files, for [PhoneModeViewModel]: swipe right (favourite, copy or move to
  * Selection, the Casual card import into the phone's camera folder), swipe left (copy/move, or a
  * delete with its confirmation), the bounded undo stack and the finalisation of deletions, and
- * the "Done with this card" sheet ([USER 2026-11-12] decision #10).
+ * the "Done with this card" sheet (decision #10 of 2026-11-12).
  *
  * Copies and moves are optimistic (the feed changes at once, a failure puts the files back) and,
  * like finalised deletions, run on [appScope] so they finish after the view model is gone
@@ -573,7 +573,7 @@ internal class TransferUndoHolder(
         }
         feed.loadExifForCurrent()
         // The screen only shows the next photo, so say what went and offer the way back
-        // ([USER 2026-10-24]: undo snackbar after a delete; the bar stays icon-only).
+        // (decision of 2026-10-24: undo snackbar after a delete; the bar stays icon-only).
         _uiState.update {
             it.copy(
                 lastActionFeedback = ActionFeedback(
@@ -783,7 +783,7 @@ internal class TransferUndoHolder(
      * Final confirmation for Option 3: Clear entire card (`U-14c`). It deletes exactly the files
      * [PhoneModeUiState.cardClearFileCount] announced, and only once the scan has finished. While it
      * runs, [PhoneModeUiState.cardClearProgress] counts the files done of the total for the progress
-     * sheet ([USER 2026-11-16] D2); Cancel ([cancelClearEntireCard]) stops between two files, never
+     * sheet (D2 of 2026-11-16); Cancel ([cancelClearEntireCard]) stops between two files, never
      * in the middle of one. The feed is changed once, at the end. The card counts as cleared only
      * when nothing is left on it; files that were not deleted stay in the feed, so Delete all can be
      * run again on what is left, and the outcome says how many went.

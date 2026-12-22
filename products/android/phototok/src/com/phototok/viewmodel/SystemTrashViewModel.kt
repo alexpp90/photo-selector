@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 /**
- * The Activity's side of the system bin ([USER 2026-11-12] decision #13): it launches the consent
+ * The Activity's side of the system bin (decision #13 of 2026-11-12): it launches the consent
  * requests [SystemTrashRepository] holds and reports the answer. The answer is settled on the
  * application scope, so a finishing Activity cannot cut the read-back short.
  */

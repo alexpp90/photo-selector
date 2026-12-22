@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * After a delete the feed snackbar says so and offers Undo, which restores the photo
- * ([USER 2026-10-24], review JP-UX-4). Other feedback has no action.
+ * (decision of 2026-10-24, review JP-UX-4). Other feedback has no action.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

@@ -7,7 +7,7 @@ import com.photoselectortoolbox.domain.format.CaptureTime
 import java.time.ZoneId
 
 /**
- * The facts a scan stores for every photo it analyses ([USER 2026-11-12] decision #19, option C;
+ * The facts a scan stores for every photo it analyses (decision #19 of 2026-11-12, option C;
  * shoot debrief SD-1a): the smaller set that something reads — Learn's lessons, its pattern
  * insights and practice goal, and the shoot debrief that follows (SD-3) — instead of every
  * detector's output. The other kinds (tonal key, background separation, leading lines,

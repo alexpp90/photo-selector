@@ -469,7 +469,7 @@ class SafRatingWriterTest {
         assertEquals(listOf("shot.jpg"), jpg.parentFile!!.list()!!.toList())
     }
 
-    // [USER 2026-11-12] decision #16: Write ratings into photos off
+    // Decision #16 of 2026-11-12: Write ratings into photos off
     @Test
     fun `with Write ratings into photos off a JPEG document is never opened for writing`() = runTest {
         val jpg = jpeg("p/shot.jpg")

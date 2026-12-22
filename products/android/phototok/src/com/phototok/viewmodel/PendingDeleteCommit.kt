@@ -14,7 +14,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Commits finalised deletions (REQ-TOK-ARCH.08) on the application scope: MediaStore-indexed phone
  * photos go to the system bin after the user's consent, everything else is deleted permanently
- * ([USER 2026-11-12] decision #13). A shot with a file in the bin is all-or-nothing: its permanent
+ * (decision #13 of 2026-11-12). A shot with a file in the bin is all-or-nothing: its permanent
  * members (a sidecar MediaStore does not index) are deleted only once its bin files are in the bin,
  * so declining the dialog keeps the whole shot.
  */

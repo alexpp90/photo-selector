@@ -16,7 +16,7 @@ public struct CullingJob: Sendable, Identifiable {
     public let rootURL: URL?
     public let destinationFolderName: String
     /// Set when Delete is to put the photo in this folder (the Rejected folder of the culled
-    /// folder) instead of the macOS Trash ([USER 2026-11-12] decision #20). Only read for `.trash`.
+    /// folder) instead of the macOS Trash (decision #20 of 2026-11-12). Only read for `.trash`.
     public let rejectsFolder: URL?
     public let timestamp: Date
 

@@ -6,6 +6,11 @@ tree (AI-agent framework, requirement specifications, design prompts, audits, ag
 Those paths are ignored by `.gitignore`; this gate makes sure nothing slips in anyway —
 through `git add -f`, a rename, or a tool that writes a regular file where a link belongs.
 
+It also keeps the maintainer's own words out: a requirement the maintainer stated carries a
+`USER` marker in the private requirement files, together with the wording. Public files cite such
+a decision in project terms instead ("decision #16 of 2026-11-12", a REQ id), so a tracked file
+that contains the marker fails too.
+
 Usage:
     python3 scripts/check_private_paths.py            # check every tracked file (CI)
     python3 scripts/check_private_paths.py --staged   # check the index only (pre-commit hook)
@@ -38,6 +43,9 @@ PRIVATE_PATTERNS = [
     (re.compile(r"^docs/build/ANDROID_SIGNING_[A-Z_]+\.md$"), "release-infrastructure runbook (private overlay)"),
 ]
 
+# The maintainer's requirement marker, as the private requirement files write it.
+USER_MARKER = re.compile(rb"\[USER[ \]]")
+
 
 def list_paths(staged: bool) -> list[str]:
     cmd = ["git", "-C", str(REPO_ROOT)]
@@ -59,19 +67,43 @@ def violations(paths: list[str]) -> list[str]:
     return found
 
 
+def read_blob(path: str, staged: bool) -> bytes:
+    if staged:
+        out = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f":{path}"], capture_output=True, check=False)
+        return out.stdout if out.returncode == 0 else b""
+    try:
+        return (REPO_ROOT / path).read_bytes()
+    except OSError:  # a link, a directory, or deleted in the work tree
+        return b""
+
+
+def marker_violations(paths: list[str], read) -> list[str]:
+    """Tracked files that cite the maintainer's requirement marker (`read(path)` gives the bytes)."""
+    found: list[str] = []
+    for path in paths:
+        data = read(path)
+        match = USER_MARKER.search(data)
+        if match:
+            line = data.count(b"\n", 0, match.start()) + 1
+            found.append(f"{path}:{line}  (maintainer requirement marker: cite the decision or REQ id instead)")
+    return found
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fail if private-overlay paths are tracked publicly.")
     parser.add_argument("--staged", action="store_true", help="check the staged index instead of all tracked files")
     parser.add_argument("--check", action="store_true", help="accepted for symmetry with the other gates")
     args = parser.parse_args()
 
-    found = violations(list_paths(args.staged))
+    paths = list_paths(args.staged)
+    found = violations(paths) + marker_violations(paths, lambda path: read_blob(path, args.staged))
     if found:
         scope = "staged for commit" if args.staged else "tracked"
         print(f"✘ Private-overlay material is {scope} in the PUBLIC repository:", file=sys.stderr)
         for line in found:
             print(f"  - {line}", file=sys.stderr)
-        print("Unstage it (git rm --cached <path>) and keep it under private/ instead.", file=sys.stderr)
+        print("Unstage it (git rm --cached <path>) and keep it under private/ instead; a requirement marker is "
+              "reworded in place.", file=sys.stderr)
         return 1
     print("✔ No private-overlay material tracked in the public repository.")
     return 0
