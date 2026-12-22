@@ -1,6 +1,7 @@
 package com.phototok.viewmodel
 
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import com.photoselector.core.Requirement
 import com.photoselector.core.model.ExifData
 import com.phototok.data.model.FolderLookup
@@ -16,12 +17,14 @@ import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.FolderScanInfo
 import com.phototok.domain.PhoneFeedOrdering
 import com.phototok.testsupport.ScaleConditions
+import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -72,7 +75,27 @@ class FeedScaleTest {
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After
+    fun tearDown() {
+        closeAll()
+        Dispatchers.resetMain()
+    }
+
+    /** What the running measurement opened; see [closeAll]. */
+    private val openScopes = ArrayList<CoroutineScope>()
+
+    /**
+     * End every view model opened so far and let go of its folder of up to 10,000 photos. MockK keeps
+     * each recorded call for the life of the JVM, and the continuation of a suspending call holds the
+     * view model: dozens of folders filled the heap and later tests ran out of memory. An open view
+     * model would also answer the next change of [sourceSettings] inside another one's timing.
+     */
+    private fun closeAll() {
+        openScopes.forEach { it.cancel() }
+        openScopes.clear()
+        idle()
+        clearAllMocks() // clearing only the settings mocks leaves the mocks they returned: 370 MB instead of 77
+    }
 
     /**
      * [readsSuspend]: a header read yields as the suspension on I/O does, so a dimension pass and
@@ -166,8 +189,11 @@ class FeedScaleTest {
         proFilter: FileTypeFilter? = null,
     ): PhoneModeViewModel {
         sourceSettings.value = SourceSettings(feedOrderMode = order, fileTypeFilter = proFilter ?: FileTypeFilter.ONE_PER_SHOT)
-        return PhoneModeViewModel(FakeRepository(all, readsSuspend), settingsRepository(pro = proFilter != null), CoroutineScope(dispatcher))
-            .also { idle() }
+        val appScope = CoroutineScope(dispatcher)
+        return PhoneModeViewModel(FakeRepository(all, readsSuspend), settingsRepository(pro = proFilter != null), appScope).also {
+            openScopes += listOf(it.viewModelScope, appScope)
+            idle()
+        }
     }
 
     private fun PhoneModeViewModel.openFolder(): PhoneModeViewModel {
@@ -179,26 +205,33 @@ class FeedScaleTest {
 
     private fun opened(all: List<ImageItem>, order: FeedOrderMode) = viewModel(all, order).openFolder()
 
-    /** Best of 3 timings of [op] after 2 warm-ups, each on a fresh [setup] that is not timed. */
-    private fun <T> bestNanos(setup: () -> T, op: (T) -> Unit): Long {
-        repeat(2) { op(setup()) }
-        return (1..3).minOf {
+    /**
+     * Best of 3 timings of [op] after 2 warm-ups, each on a fresh [setup] that is not timed. One
+     * timing is the mean of [actions] in a row.
+     */
+    private fun <T> bestNanos(actions: Int, setup: () -> T, op: (T) -> Unit): Long {
+        fun timed(): Long = (1..actions).sumOf {
             val subject = setup()
             val t0 = System.nanoTime()
             op(subject)
-            System.nanoTime() - t0
-        }
+            (System.nanoTime() - t0).also { closeAll() }
+        } / actions
+        repeat(2) { timed() }
+        return (1..3).minOf { timed() }
     }
 
     /**
      * The growth rule of the contract for [op] at N and 4N. A ratio over the limit is measured once
      * more before the test fails: a concurrent build can stall one series, a quadratic cost fails both.
+     * [actionsAtN] at N take about as long as one at 4N: the best of a few short timings is often an
+     * undisturbed one, the best of a few long ones hardly ever, and that alone raised the ratio past 8.
      */
     private fun <T> assertGrowth(
         what: String,
         setup: (List<ImageItem>) -> T,
         limit: Double = ScaleConditions.maxRatio,
         minAttempts: Int = 1,
+        actionsAtN: Int = ScaleConditions.growthFactor,
         op: (T) -> Unit,
     ) {
         val small = photos(ScaleConditions.baseN)
@@ -210,8 +243,8 @@ class FeedScaleTest {
         var tSmall = Long.MAX_VALUE
         var tLarge = Long.MAX_VALUE
         for (attempt in 1..3) {
-            tSmall = minOf(tSmall, bestNanos({ setup(small) }, op))
-            tLarge = minOf(tLarge, bestNanos({ setup(large) }, op))
+            tSmall = minOf(tSmall, bestNanos(actionsAtN, { setup(small) }, op))
+            tLarge = minOf(tLarge, bestNanos(1, { setup(large) }, op))
             ratio = tLarge.toDouble() / maxOf(tSmall, FLOOR_NANOS)
             report = "$what: N=${small.size} ${"%.1f".format(tSmall / 1e6)} ms, " +
                 "4N=${large.size} ${"%.1f".format(tLarge / 1e6)} ms, ratio ${"%.2f".format(ratio)}"
@@ -227,7 +260,7 @@ class FeedScaleTest {
      * lowers the ratio, which would hide work that grows with the folder.
      */
     private fun <T> assertConstantCost(what: String, setup: (List<ImageItem>) -> T, op: (T) -> Unit) =
-        assertGrowth(what, setup, ScaleConditions.perEventMaxRatio, minAttempts = 2, op)
+        assertGrowth(what, setup, ScaleConditions.perEventMaxRatio, minAttempts = 2, actionsAtN = 1, op)
 
     // ── Time to the full list (REQ-TOK-ARCH.24 budget 3) ──────────────────────────────────
 
