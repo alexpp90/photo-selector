@@ -327,7 +327,9 @@ run_bounded() {
     wd=$!
     rc=0
     wait "$pid" || rc=$?
-    kill "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
+    # KILL, not TERM: a watchdog that gets TERM right after its fork still holds this script's EXIT
+    # trap and runs it, which deletes the results of every gate so far (2026-12-22).
+    kill -KILL "$wd" 2>/dev/null; wait "$wd" 2>/dev/null
     if [ -s "$flag" ]; then GATE_TIMED_OUT=true; rc=124; fi
     rm -f "$flag"
     return "$rc"
