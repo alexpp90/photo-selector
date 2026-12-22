@@ -47,7 +47,7 @@ import org.robolectric.annotation.Config
 
 /**
  * PhotoTok's adapter over the shared SAF engine (`:saf`, REQ-TOK-ARCH.15): the folder it files
- * into (`Selection`, `PhotoTok_LeftSwipe`), single-file copy and move feedback, the marker the
+ * into (`Selection`, `Jackpix_LeftSwipe`), single-file copy and move feedback, the marker the
  * feed walk skips, and the per-file bundle policy. The engine's data-safety contract
  * (collision-free naming, size verification, partial moves, D-5 locking, the two-permit
  * semaphore) is tested once in `:saf` (`PerFileSafTransferTest`, `SafTransferContractTest`).
@@ -582,16 +582,16 @@ class SafTransferTest {
         )
     }
 
-    // REQ-TOK-FEATURE.05, REQ-TOK-GESTURE.03 (left swipe copy/move to PhotoTok_LeftSwipe)
+    // REQ-TOK-FEATURE.05, REQ-TOK-GESTURE.03 (left swipe copy/move to Jackpix_LeftSwipe)
     @Test
-    fun `default left-swipe copy lands flat in PhotoTok_LeftSwipe`() = runTest {
+    fun `default left-swipe copy lands flat in Jackpix_LeftSwipe`() = runTest {
         seedShot("DSC_0007.JPG")
 
         val result = source.copyImageWithResult(documentUriFor("DSC_0007.JPG"), treeUri, false, PhotoFolders.LEFT_SWIPE)
 
         assertTrue(result.success)
-        assertTrue(File(rootDir, "${PhotoFolders.LEFT_SWIPE}/DSC_0007.JPG").exists())
-        assertEquals(listOf("DSC_0007.JPG", PhotoFolders.LEFT_SWIPE).sorted(), rootDir.list()!!.sorted())
+        assertTrue(File(rootDir, "Jackpix_LeftSwipe/DSC_0007.JPG").exists())
+        assertEquals(listOf("DSC_0007.JPG", "Jackpix_LeftSwipe").sorted(), rootDir.list()!!.sorted())
     }
 
     // REQ-TOK-FEATURE.05, REQ-TOK-FEATURE.06

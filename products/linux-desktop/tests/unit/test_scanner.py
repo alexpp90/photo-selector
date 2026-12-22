@@ -103,7 +103,7 @@ def test_dynamic_selection_exclusion_defaults(tmp_path: Path):
     """Verify exclusion of default selection subdirectories (R-LINUX-META-05)."""
     (tmp_path / "root_photo.jpg").write_bytes(b"ok")
 
-    for folder in ("Selection", "Selected", "PhotoTok_Selection", "PhotoTok_LeftSwipe"):
+    for folder in ("Selection", "Selected", "PhotoTok_Selection", "PhotoTok_LeftSwipe", "Jackpix_LeftSwipe"):
         sub = tmp_path / folder
         sub.mkdir()
         (sub / "culled.jpg").write_bytes(b"culled")
