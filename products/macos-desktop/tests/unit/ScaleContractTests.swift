@@ -244,7 +244,9 @@ private func expectFolderLoadGrowth(top: Int) async throws {
         firstRatio = atTop.first / max(atSmall.first, floor)
         fullRatio = atTop.full / max(atSmall.full, floor)
     }
-    #expect(firstRatio <= growth.max_ratio,
+    // The first photo is FLAT, not merely "not worse than linear": a listing that is waited for
+    // grows by about the factor (x4), a streamed first photo by about 1. The limit is factor / 2.
+    #expect(firstRatio <= Double(growth.factor) / 2,
             "time to first photo: \(small) photos \(atSmall.first * 1000) ms, \(top) photos \(atTop.first * 1000) ms, ratio \(firstRatio)")
     #expect(fullRatio <= growth.max_ratio,
             "time to full list: \(small) photos \(atSmall.full * 1000) ms, \(top) photos \(atTop.full * 1000) ms, ratio \(fullRatio)")

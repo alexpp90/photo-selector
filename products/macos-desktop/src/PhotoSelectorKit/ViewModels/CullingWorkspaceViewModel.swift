@@ -232,12 +232,21 @@ public final class CullingWorkspaceViewModel: ObservableObject {
     /// the user has navigated; an untouched session lands on the first photo of the new order.
     func reorderAfterScan() {
         // File-name order is the scan order (folder by folder), exactly what installs that predate
-        // the sort menu always had; only the date orders need the whole folder.
-        guard sortOrder == .newestFirst || sortOrder == .oldestFirst, photos.count > 1 else { return }
+        // the sort menu always had; only the date orders need the whole folder. The one exception:
+        // on a folder whose listing was slow the first photo came from a streaming enumeration
+        // (`DirectoryScanner.quickFirstPhoto`) and may belong further down; it moves to its place.
+        guard photos.count > 1 else { return }
         let keepID = userHasNavigated ? currentPhoto?.id : nil
-        let comparator = PhotoOrdering.byDate(newestFirst: sortOrder == .newestFirst)
-        guard !photos.isSorted(by: comparator) else { return }
-        photos.sort(by: comparator)
+        switch sortOrder {
+        case .fileName:
+            guard moveFirstPhotoToScanPosition() else { return }
+        case .newestFirst, .oldestFirst:
+            let comparator = PhotoOrdering.byDate(newestFirst: sortOrder == .newestFirst)
+            guard !photos.isSorted(by: comparator) else { return }
+            photos.sort(by: comparator)
+        case .lowestSharpnessFirst:
+            return
+        }
         if let keepID, let index = photos.firstIndex(where: { $0.id == keepID }) {
             currentIndex = index
         } else {
