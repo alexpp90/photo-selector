@@ -420,6 +420,8 @@ class TextLoadScreenshotTest {
                 // The Pro mode row (toggle + help) and the rows both modes share.
                 assertHasClickableControls(surface, 5)
                 assertNoTextOverflow(variant, surface)
+                // Rows below the fold are not laid out in a lazy list: only the ones on screen count.
+                assertTouchTargets(variant, surface, skipUnplaced = true)
                 // A long list: it scrolls, so only sideways overflow is a defect.
                 assertInsideScreen(variant, surface, vertical = false)
             },

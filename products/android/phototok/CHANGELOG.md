@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - Share and Open with in the Selection viewer now share or open the photo on screen, from the long-press menu and from TalkBack actions; before, they closed the menu and did nothing.
+- Settings radio rows are 48 dp tall, upper-cased labels follow the language of the device, and the theme no longer crashes when its context is wrapped.
 - A move that has to copy the photo (to another volume, or onto a taken name) now makes sure the copy is written to the storage before the original is removed; if that fails the original stays and the move is reported as not done.
 - A photo you deleted or moved while a folder was still being read no longer comes back when the reading ends.
 - The delete confirmation deletes the photo it was opened for. A batch of photos arriving while the dialog was open could re-order the feed, so another photo than the one shown was deleted; now the dialog keeps its photo, and when that photo is gone nothing is deleted. The long-press menu keeps its photo the same way.
