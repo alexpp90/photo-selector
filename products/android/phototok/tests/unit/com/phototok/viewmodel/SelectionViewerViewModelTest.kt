@@ -494,5 +494,28 @@ class SelectionViewerViewModelTest {
         coVerify(exactly = 0) { imageRepository.copyImageDetailed(any(), any(), any(), any()) }
         coVerify(exactly = 0) { imageRepository.transferBundleDetailed(any(), any(), any(), any(), any()) }
     }
-}
 
+    @Test
+    fun `share and open with act on the photo on screen`() = runTest {
+        val images = listOf(image("b.jpg", 2), image("a.jpg", 1))
+        coEvery { imageRepository.listSelectionImages(any()) } returns SelectionListing.Available(images, "Selection")
+        viewModel.open("content://tree/photos")
+        viewModel.navigateTo(1)
+
+        val share = viewModel.buildCurrentShareIntent()!!
+        val send = share.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals(android.content.Intent.ACTION_SEND, send.action)
+        assertEquals("content://selection/a.jpg", send.getParcelableExtra<Uri>(android.content.Intent.EXTRA_STREAM).toString())
+
+        val open = viewModel.buildCurrentOpenWithIntent()!!
+        val view = open.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertEquals(android.content.Intent.ACTION_VIEW, view.action)
+        assertEquals("content://selection/a.jpg", view.data.toString())
+    }
+
+    @Test
+    fun `share with nothing on screen builds no intent`() = runTest {
+        assertNull(viewModel.buildCurrentShareIntent())
+        assertNull(viewModel.buildCurrentOpenWithIntent())
+    }
+}
