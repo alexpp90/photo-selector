@@ -17,9 +17,10 @@ plugins {
 // configuration passed in by the product (SafTransferPolicy, SelectionSubfolderRule,
 // SelectionDestination), never a fork of this module.
 //
-// :saf must not depend on Compose, Hilt, Room, OpenCV, Vico, :core or on either app
-// module, and must not know product types (ImageItem, settings). Each product wires
-// it into its own dependency graph.
+// :saf's production code must not depend on Compose, Hilt, Room, OpenCV, Vico, :core or on
+// either app module, and must not know product types (ImageItem, settings). Each product
+// wires it into its own dependency graph. Only its tests read :core, for the one RAW
+// extension table (testImplementation below); the shipped graph is unchanged.
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
@@ -68,6 +69,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.mockk)
+    // The test harness sorts files with :core's RawExtensions, not a list of its own.
+    testImplementation(project(":core"))
 }
 
 // The shared companion table (testdata/formats/companions.json) and the product source

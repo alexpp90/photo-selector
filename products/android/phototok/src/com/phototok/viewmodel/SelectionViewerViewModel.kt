@@ -363,6 +363,23 @@ class SelectionViewerViewModel @Inject constructor(
         return ShareIntentBuilder.buildBatchShareChooser(resolution.targets)
     }
 
+    /** The share chooser for the photo on screen: its processed twin when it has one, as the batch does. */
+    fun buildCurrentShareIntent(): Intent? = currentShareTarget()?.let(ShareIntentBuilder::buildSingleShareChooser)
+
+    /** The Open with chooser for the photo on screen. */
+    fun buildCurrentOpenWithIntent(): Intent? = currentShareTarget()?.let(ShareIntentBuilder::buildOpenWithChooser)
+
+    private fun currentShareTarget(): ShareIntentBuilder.ShareTarget? {
+        val state = _uiState.value
+        val image = state.images.getOrNull(state.currentIndex) ?: return null
+        return ShareIntentBuilder.resolveShareTarget(
+            item = image,
+            allImages = state.images,
+            moveRelatedFiles = true,
+            fileTypeFilter = com.phototok.domain.FileTypeFilter.ONE_PER_SHOT,
+        )
+    }
+
     fun close() {
         openJob?.cancel()
         openJob = null

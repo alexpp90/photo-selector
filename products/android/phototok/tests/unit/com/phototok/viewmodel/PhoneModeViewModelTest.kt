@@ -3293,4 +3293,175 @@ class PhoneModeViewModelTest {
         advanceUntilIdle()
         assertEquals("a folder with photos says nothing about videos", 0, viewModel.uiState.value.hiddenVideoCount)
     }
+
+    // ── Card choices wait for transfers still running (data safety) ───────
+
+    @Test
+    fun `delete all deletes nothing while a copy off the card is still running`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        coEvery { imageRepository.deleteImage(any()) } returns true
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+
+        viewModel.addToCollection()
+        assertEquals(1, viewModel.uiState.value.pendingTransfers)
+        assertFalse("Delete all is not offered while a copy runs", viewModel.uiState.value.cardClearReady)
+
+        viewModel.confirmClearEntireCard()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { imageRepository.deleteImage(any()) }
+        assertEquals(0, viewModel.uiState.value.cardClearStep)
+
+        gate.complete(FileOperationResult.success("content://photos/a.jpg", null))
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.pendingTransfers)
+        assertTrue(viewModel.uiState.value.cardClearReady)
+        viewModel.confirmClearEntireCard()
+        advanceUntilIdle()
+        coVerify(exactly = 2) { imageRepository.deleteImage(any()) }
+    }
+
+    @Test
+    fun `keep all says safe to unplug only once the copies are done`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+        viewModel.openCardDoneSheet()
+        viewModel.addToCollection()
+
+        viewModel.keepAllFilesOnCard()
+        assertNull("no unplug message while a copy runs", viewModel.uiState.value.lastActionFeedback)
+        assertTrue("the sheet stays", viewModel.uiState.value.showCardDoneSheet)
+
+        gate.complete(FileOperationResult.success("content://photos/a.jpg", null))
+        advanceUntilIdle()
+        viewModel.keepAllFilesOnCard()
+        assertEquals(UiText.of(R.string.snackbar_safe_to_unplug), viewModel.uiState.value.lastActionFeedback?.message)
+    }
+
+    @Test
+    fun `an empty card does not say safe to unplug while a move is still running`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(collectionAction = CollectionAction.MOVE)
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.moveImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20))
+        viewModel.addToCollection()
+        assertTrue(viewModel.uiState.value.cardClearTargets.isEmpty())
+
+        viewModel.confirmClearEntireCard()
+        assertNull(viewModel.uiState.value.lastActionFeedback)
+        assertFalse(viewModel.uiState.value.cardClearComplete)
+    }
+
+    @Test
+    fun `a running copy still holds the card choices after a folder switch, and a throwing copy releases them`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+        viewModel.addToCollection()
+        every { imageRepository.discoverImages(any()) } returns flowOf(listOf(image("x.jpg", 5)))
+        viewModel.selectSourceFolder(Uri.parse("content://tree/other"))
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.pendingTransfers)
+        assertFalse(viewModel.uiState.value.cardClearReady)
+
+        gate.completeExceptionally(java.io.IOException("boom"))
+        advanceUntilIdle()
+        assertEquals(0, viewModel.uiState.value.pendingTransfers)
+        assertTrue(viewModel.uiState.value.cardClearReady)
+    }
+
+    @Test
+    fun `delete rejects waits for a running copy`() = runTest {
+        val gate = CompletableDeferred<FileOperationResult>()
+        coEvery { imageRepository.copyImageDetailed(any(), any(), any(), any()) } coAnswers { gate.await() }
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10), image("c.jpg", 5))
+        viewModel.addToCollection()
+        viewModel.confirmDelete(dontAskAgain = false)
+        assertNotNull(viewModel.uiState.value.pendingDelete)
+
+        viewModel.deleteQueuedRejectsOnCard()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { imageRepository.deleteImage(any()) }
+        assertNotNull("the rejects stay queued", viewModel.uiState.value.pendingDelete)
+    }
+
+    // ── The dialog acts on the photo it was opened for (data safety) ──────
+
+    @Test
+    fun `a batch arriving while the delete dialog is open does not change which photo is deleted`() = runTest {
+        val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
+        every { imageRepository.discoverImages(any()) } returns discovery
+        val viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        val first = listOf(image("old_a.jpg", 10), image("old_b.jpg", 20))
+        discovery.emit(first)
+        advanceUntilIdle()
+        assertEquals("old_b.jpg", viewModel.uiState.value.images[0].fileName)
+
+        viewModel.onSwipeLeft()
+        assertTrue(viewModel.uiState.value.confirmDeleteRequested)
+        discovery.emit(first + listOf(image("new_a.jpg", 900), image("new_b.jpg", 800)))
+        advanceUntilIdle()
+        viewModel.confirmDelete(dontAskAgain = false)
+
+        val state = viewModel.uiState.value
+        assertEquals("the photo the dialog was opened for", "old_b.jpg", state.pendingDelete?.image?.fileName)
+        assertEquals(setOf("new_a.jpg", "new_b.jpg", "old_a.jpg"), state.images.map { it.fileName }.toSet())
+    }
+
+    @Test
+    fun `when the photo is gone by the time Delete is tapped nothing else is deleted`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(collectionAction = CollectionAction.MOVE)
+        coEvery { imageRepository.moveImage(any(), any(), any(), any()) } returns true
+        val viewModel = loadFolder(image("a.jpg", 20), image("b.jpg", 10))
+        viewModel.onSwipeLeft()
+        assertTrue(viewModel.uiState.value.confirmDeleteRequested)
+        viewModel.addToCollection() // moves a.jpg away while the dialog is open
+        advanceUntilIdle()
+        assertEquals(listOf("b.jpg"), viewModel.uiState.value.images.map { it.fileName })
+
+        viewModel.confirmDelete(dontAskAgain = false)
+
+        assertNull(viewModel.uiState.value.pendingDelete)
+        assertEquals(listOf("b.jpg"), viewModel.uiState.value.images.map { it.fileName })
+    }
+
+    @Test
+    fun `a photo moved away while the feed settles does not come back`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(collectionAction = CollectionAction.MOVE)
+        coEvery { imageRepository.moveImage(any(), any(), any(), any()) } returns true
+        lateinit var viewModel: PhoneModeViewModel
+        // The settle suspends on settings writes after it read the feed: the user acts there.
+        coEvery { settingsRepository.setFolderScanInfo(any(), any()) } coAnswers {
+            if (viewModel.uiState.value.images.size == 2) viewModel.addToCollection()
+        }
+        every { imageRepository.discoverImages(any()) } returns flowOf(listOf(image("a.jpg", 20), image("b.jpg", 10)))
+        viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("b.jpg"), viewModel.uiState.value.images.map { it.fileName })
+        assertEquals(0, viewModel.uiState.value.currentIndex)
+    }
+
+    @Test
+    fun `opening the long-press menu freezes the order, so a later batch cannot change the photo it acts on`() = runTest {
+        val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
+        every { imageRepository.discoverImages(any()) } returns discovery
+        val viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        val first = listOf(image("old_a.jpg", 10), image("old_b.jpg", 20))
+        discovery.emit(first)
+        advanceUntilIdle()
+
+        viewModel.onActionMenuOpened()
+        discovery.emit(first + listOf(image("new_a.jpg", 900)))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("old_b.jpg", state.images[state.currentIndex].fileName)
+        assertEquals("new_a.jpg", state.images.last().fileName)
+    }
 }
