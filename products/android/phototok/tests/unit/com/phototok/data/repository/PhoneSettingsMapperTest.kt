@@ -98,4 +98,19 @@ class PhoneSettingsMapperTest {
             settings.seenFirstRunHints,
         )
     }
+
+    @Test
+    fun `one card swipes both files even with the stored switch off, which acts again in Both`() {
+        fun mapped(filter: FileTypeFilter) = SettingsRepository.phoneSettingsOf(
+            preferencesOf(
+                booleanPreferencesKey("pro_mode") to true,
+                stringPreferencesKey("file_type_filter") to filter.key,
+                booleanPreferencesKey("move_related_files") to false,
+            ),
+        )
+
+        assertEquals(true, mapped(FileTypeFilter.ONE_PER_SHOT).moveRelatedFiles)
+        assertEquals(false, mapped(FileTypeFilter.ALL).moveRelatedFiles)
+        assertEquals(false, mapped(FileTypeFilter.RAW).moveRelatedFiles)
+    }
 }

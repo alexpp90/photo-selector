@@ -139,14 +139,14 @@ fun RawJpegSuggestionDialog(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = stringResource(R.string.action_merge_pairs),
+                            text = stringResource(R.string.action_one_card),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = colors.onPrimaryContainer,
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = stringResource(R.string.dialog_body_merge_pairs),
+                            text = stringResource(R.string.dialog_body_one_card),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onPrimaryContainer.copy(alpha = 0.9f),
                         )
@@ -163,7 +163,7 @@ fun RawJpegSuggestionDialog(
                         .testTag("apply_both_button"),
                     shape = RoundedCornerShape(10.dp),
                 ) {
-                    Text(stringResource(R.string.action_link_both), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.action_swipe_both), style = MaterialTheme.typography.labelLarge)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))

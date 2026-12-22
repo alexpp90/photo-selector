@@ -39,7 +39,7 @@ BLOCKER_IDS = {
 }
 BLOCKER_TEXTS = re.compile(
     r"Uncompleted deletions|Show new|Neue zeigen|Start with Newest"
-    r"|Link both|Beide verknüpfen|Show both, linked|Link actions across both"
+    r"|Swipe both|Beide wischen|Link both|Beide verknüpfen|Show both, linked|Link actions across both"
 )
 
 # The flow waits up to 4 s for the "N new photos" dialog after the feed shows; the ready
