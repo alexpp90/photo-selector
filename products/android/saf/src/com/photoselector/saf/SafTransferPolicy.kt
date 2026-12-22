@@ -56,7 +56,7 @@ data class SafTransferPolicy(
 )
 
 /**
- * Where a transfer lands: the folder [folderName] (`Selection`, `PhotoTok_LeftSwipe`, …) inside
+ * Where a transfer lands: the folder [folderName] (`Selection`, `Jackpix_LeftSwipe`, …) inside
  * the tree [rootUri], found or created on first use.
  *
  * [folderNameIn] may choose another name once the destination root is resolved — Android

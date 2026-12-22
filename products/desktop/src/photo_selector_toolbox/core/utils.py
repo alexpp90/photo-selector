@@ -426,7 +426,7 @@ def get_excluded_folder_names() -> frozenset:
     Loads the custom selection folder from the configuration.
     Cached to ensure it is strictly pre-calculated once for optimized O(1) lookups.
     """
-    excluded_names = {"selection", "selected", "phototok_selection", "phototok_leftswipe"}
+    excluded_names = {"selection", "selected", "phototok_selection", "phototok_leftswipe", "jackpix_leftswipe"}
     try:
         from photo_selector_toolbox.core.config import load_config
 
