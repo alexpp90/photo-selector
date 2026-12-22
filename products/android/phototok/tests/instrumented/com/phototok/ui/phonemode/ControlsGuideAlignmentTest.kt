@@ -199,8 +199,8 @@ class ControlsGuideAlignmentTest {
         assertFalse(exists("guide_callout_LOGO"))
     }
 
-    // Casual on the phone or in the cloud: "surprise me" between Reload and Help ([USER 2026-11-12]
-    // decision #14), labelled where it is.
+    // Casual on the phone or in the cloud: "surprise me" between Reload and Help (decision
+    // #14 of 2026-11-12), labelled where it is.
     @Test
     fun casual393x851_surpriseMeIsLabelled() {
         check(393, 851, sd = false, cameraInfo = false, surprise = true)

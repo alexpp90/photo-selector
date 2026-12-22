@@ -68,7 +68,7 @@ class ToolsMenuState {
 fun rememberToolsMenuState(): ToolsMenuState = remember { ToolsMenuState() }
 
 /**
- * Learn and Dupes, opened from the Tools cell ([USER 2026-11-12] decision #18). Each row is a
+ * Learn and Dupes, opened from the Tools cell (decision #18 of 2026-11-12). Each row is a
  * 48 dp target tagged `nav_<route>`, as the cells were, spoken by its screen's name. Learn's Beta
  * chip went once Compare showed both frames and Learn's progress was stored. Arrows move between the rows, Enter opens one, `Esc` closes the menu
  * (Material's `DropdownMenu`, a focusable popup).

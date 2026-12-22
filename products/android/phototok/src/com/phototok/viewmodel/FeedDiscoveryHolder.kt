@@ -44,7 +44,7 @@ internal data class ActiveFeedConfig(
  * batch fast, append-only merge against every URI ever published), ordering, navigation, seen
  * tracking, Reload and its prompt, EXIF and dimension loading. It writes the view model's one
  * [PhoneModeUiState] (`_uiState`) and launches on the view model's scope, so the screens do not
- * change ([USER 2026-11-12] decision #10).
+ * change (decision #10 of 2026-11-12).
  *
  * [feedEpoch] is the guard every late result checks: it is bumped whenever the visible feed is
  * discarded or rebuilt, and work launched on the application scope compares it before touching
@@ -308,8 +308,10 @@ internal class FeedDiscoveryHolder(
             // If not randomized, sort cumulative list according to active feedOrder to guarantee whole folder order,
             // while preserving current item or targetUriToKeep.
             val current = _uiState.value
-            val uriToPreserve = targetUriToKeep
-                ?: current.images.getOrNull(current.currentIndex)?.uri
+            // Once the user has swiped, the photo on screen is the one to keep: the resume target
+            // only matters until then.
+            val viewedUri = current.images.getOrNull(current.currentIndex)?.uri
+            val uriToPreserve = if (userHasNavigated) viewedUri ?: targetUriToKeep else targetUriToKeep ?: viewedUri
             val filtered = PhoneFeedOrdering.filterByType(current.allImages, config.fileTypeFilter)
             val seenUris = if (unseenFirstOrdering) {
                 seenRepository.filterSeenUris(filtered, folderUri.toString())
@@ -356,7 +358,10 @@ internal class FeedDiscoveryHolder(
                     lastViewedIndex = previousScanInfo.lastViewedIndex,
                 )
                 newIndex = if (userHasNavigated) {
-                    resolveFeedIndex(current.currentIndex, sorted.images.size, uriToPreserve, sorted.images)
+                    // Batches after the swipe were appended; this sort reorders the feed, so the
+                    // index the user was on now holds another photo. Follow the photo (2026-11-29).
+                    sorted.images.indexOfFirst { it.uri == uriToPreserve }.takeIf { it >= 0 }
+                        ?: current.currentIndex.coerceIn(0, sorted.images.size - 1)
                 } else {
                     resumeIdx
                 }
@@ -576,7 +581,7 @@ internal class FeedDiscoveryHolder(
         )
     }
 
-    /** Casual "surprise me" ([USER 2026-11-12] decision #14): unseen photos first, shuffled, this visit only. */
+    /** Casual "surprise me" (decision #14 of 2026-11-12): unseen photos first, shuffled, this visit only. */
     fun toggleSurpriseMe() {
         val s = _uiState.value
         if (s.surpriseMeShown == null) return

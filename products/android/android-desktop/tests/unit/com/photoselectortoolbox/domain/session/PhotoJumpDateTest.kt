@@ -17,8 +17,8 @@ import org.junit.Test
 import com.photoselectortoolbox.testing.en
 
 /**
- * "Go to photo" by date (`[USER 2026-11-04]` "It would also be convenient to be able to
- * jump to a date"): the day of the sort order's timestamp, in the device's zone.
+ * "Go to photo" by date (REQ-AND-WORKFLOW.07, decision of 2026-11-04): the day of the sort
+ * order's timestamp, in the device's zone.
  */
 @Requirement("REQ-AND-WORKFLOW.07", "REQ-AND-WORKFLOW.06")
 class PhotoJumpDateTest {

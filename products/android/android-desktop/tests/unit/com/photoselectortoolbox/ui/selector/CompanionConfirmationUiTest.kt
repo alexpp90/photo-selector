@@ -24,7 +24,7 @@ import com.photoselectortoolbox.testing.str
 
 /**
  * The card and the delete dialog show "+2" and speak "and 2 companion files"
- * ([USER 2026-11-12] decision #33 (1)): what is drawn and what a screen reader reads.
+ * (decision #33 (1) of 2026-11-12): what is drawn and what a screen reader reads.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])

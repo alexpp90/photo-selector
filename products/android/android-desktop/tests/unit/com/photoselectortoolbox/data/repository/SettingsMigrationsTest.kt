@@ -31,7 +31,7 @@ import java.io.File
  * a fresh store on that file with the production migrations — the shared `preferencesDataStore`
  * singleton would never run them a second time.
  *
- * `write_ratings_into_photos` (`[USER 2026-11-12]` decision #16): off for a new install; an
+ * `write_ratings_into_photos` (decision #16 of 2026-11-12): off for a new install; an
  * install that already has settings wrote every JPEG rating into the photo and keeps doing so.
  */
 class SettingsMigrationsTest {

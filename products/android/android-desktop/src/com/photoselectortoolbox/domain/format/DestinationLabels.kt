@@ -11,7 +11,7 @@ import com.photoselectortoolbox.domain.text.raw
 import com.photoselectortoolbox.domain.text.text
 
 /**
- * The words of Settings → "Where photos go" (`[USER 2026-11-04]`), generated from a
+ * The words of Settings → "Where photos go" (decision of 2026-11-04), generated from a
  * [DestinationPreview] — the resolution Copy and Move use — so the line on screen can never
  * name a folder files do not go to. Pure, so every wording is unit-tested.
  */

@@ -37,8 +37,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The scan gives every photo it analyses Learn's facts and keeps them current ([USER 2026-11-12]
- * decision #19, option C; shoot debrief SD-1a, findings S12 and S13), against a real Room database:
+ * The scan gives every photo it analyses Learn's facts and keeps them current (decision
+ * #19 of 2026-11-12, option C; shoot debrief SD-1a, findings S12 and S13), against a real Room database:
  * - a photo the cull screen never showed (no EXIF loaded) gets its EXIF-based facts: the scan
  *   reads the EXIF itself;
  * - only the debrief's smaller set is stored, at the current detector version, with a marker;

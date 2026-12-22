@@ -1,4 +1,4 @@
-"""A copied photo is decided (``[USER 2026-11-12]`` decision #29, plan 1.4 and 1.5).
+"""A copied photo is decided (decision #29 of 2026-11-12, plan 1.4 and 1.5).
 
 Reproduces the review's 12-photo run: Trash once, Move three, Copy two read "5 Selected · 1 Trashed ·
 8 Remaining", and moving the copied photos later filed ``DSC_0003-2.JPG`` next to ``DSC_0003.JPG``.

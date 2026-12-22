@@ -76,7 +76,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Frameduel in German (`[USER 2026-11-12]` decision #34, REQ-AND-THEME.06) at the reference
+ * Frameduel in German (decision #34 of 2026-11-12, REQ-AND-THEME.06) at the reference
  * geometry, 1480 x 924 dp, at font scale 1.0 and 2.0: the main screens and the delete dialog
  * fit with their German words, the way [ScreenFitMatrixTest] holds them in English. German runs
  * 30-50 % longer, so a fixed width sized to an English word shows up here first. Each screen is

@@ -182,7 +182,7 @@ data class JumpPreview(
  *
  * Input that is a whole number (optionally signed) is a position; input shaped
  * as a date (`2026-10-12`, `12.10.2026`, `12.10.26`, `12.10.`) is a day
- * ([JumpQuery], `[USER 2026-11-04]`). Anything else, an impossible date such as
+ * ([JumpQuery], decision of 2026-11-04). Anything else, an impossible date such as
  * `31.02.2026` included, is matched against file names — the primary file's and its companions', so
  * `0123.ARW` finds the RAW twin of `DSC_0123.JPG` — case-insensitively as a
  * substring, first match in list order, preferring a frame the rating filter

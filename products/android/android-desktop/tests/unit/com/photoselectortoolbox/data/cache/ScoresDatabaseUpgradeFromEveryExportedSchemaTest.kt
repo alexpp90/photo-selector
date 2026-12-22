@@ -141,7 +141,7 @@ class ScoresDatabaseUpgradeFromEveryExportedSchemaTest {
         room.close()
     }
 
-    // [USER 2026-11-16] D6: sharpness gets a noise floor, so a v9 score is not mixed with new ones.
+    // D6 of 2026-11-16: sharpness gets a noise floor, so a v9 score is not mixed with new ones.
     @Test
     fun `migration 9 to 10 invalidates every cached score and keeps ratings and Learn history`() = runTest {
         val name = "upgrade_9_to_10.db"

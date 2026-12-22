@@ -317,7 +317,7 @@ fun SelectorScreen(
         AlertDialog(
             onDismissRequest = { viewModel.dismissDeleteConfirmation() },
             // "Delete IMG_0001 +2?" and "Also deletes JPG, XMP" where the photo takes companions
-            // with it ([USER 2026-11-12] decision #33 (1)); else as before.
+            // with it (decision #33 (1) of 2026-11-12); else as before.
             title = { DeleteDialogTitle(uiState.currentImage) },
             text = {
                 DeleteDialogBody(

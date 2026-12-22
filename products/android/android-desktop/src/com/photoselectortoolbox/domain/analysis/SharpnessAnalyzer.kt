@@ -9,7 +9,7 @@ import org.opencv.imgproc.Imgproc
 /**
  * The sharpness of a photo (REQ-AND-ALGO.01): OpenCV turns the bitmap into grey, and
  * [NoiseFloorSharpness] does the maths — centre 50 % crop, a grid of blocks, the Laplacian
- * variance of the crispest block above the sensor-noise floor (`[USER 2026-11-16]` D6). Higher is
+ * variance of the crispest block above the sensor-noise floor (D6 of 2026-11-16). Higher is
  * sharper; the unit is the Laplacian variance, as before the floor.
  */
 class SharpnessAnalyzer @Inject constructor() {

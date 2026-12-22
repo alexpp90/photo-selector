@@ -26,7 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * The locator row costs the photographs nothing (`[USER 2026-11-04]`, REQ-AND-LAYOUT.07): at
+ * The locator row costs the photographs nothing (decision of 2026-11-04, REQ-AND-LAYOUT.07): at
  * each window the ladder resolves differently, the three frames are the size the solver gives
  * the region *without* any control block in it, the row lies in the flank right of the current
  * frame, and it shares bounds with no frame and no other control. The real

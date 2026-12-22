@@ -710,7 +710,7 @@ internal data class DestinationSummary(
 )
 
 /**
- * Where [destination] puts photos (REQ-TOK-FEATURE.23, `[USER 2026-11-04]`), as a path in the source
+ * Where [destination] puts photos (REQ-TOK-FEATURE.23, decision of 2026-11-04), as a path in the source
  * badges' words ([folderDisplayPath]): a custom folder as its path ("Handy › DCIM › Keepers"); the
  * default as "In source folder · …" with the open folder's path, or "Selection inside the source
  * folder" when no folder of this tab is open. A custom folder whose access was lost says so.

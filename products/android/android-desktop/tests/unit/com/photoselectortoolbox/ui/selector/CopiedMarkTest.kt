@@ -171,7 +171,7 @@ class CopiedMarkTest {
         coVerify(exactly = 1) { repo.copyBundle(any(), match { it.fileName == "P1.JPG" }, any(), any()) }
     }
 
-    // [USER 2026-11-12] decision #29: a copied photo is decided; a later Move files nothing twice
+    // Decision #29 of 2026-11-12: a copied photo is decided; a later Move files nothing twice
     @Test
     fun `a Move of a copied photo files nothing a second time and counts it once`() {
         press(Key.C)

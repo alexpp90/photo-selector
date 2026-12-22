@@ -142,7 +142,7 @@
     <string name="label_card_copied">%1$d kopiert</string>
     <string name="cd_card_copied">%1$d von der Karte kopiert</string>
     <string name="dialog_body_card_loss">Nie kopierte Fotos gehen verloren.</string>
-    <!-- Delete all progress sheet ([USER 2026-11-16] D2) -->
+    <!-- Delete all progress sheet (D2 of 2026-11-16) -->
     <string name="title_deleting">Löschen…</string>
     <string name="label_clear_progress">%1$d / %2$d</string>
     <string name="cd_clear_progress">Löschen, %1$d von %2$d</string>

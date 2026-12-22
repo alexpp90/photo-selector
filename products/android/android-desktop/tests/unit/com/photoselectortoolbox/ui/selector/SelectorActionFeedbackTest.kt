@@ -154,7 +154,7 @@ class SelectorActionFeedbackTest {
     @Test
     fun `C, M and Delete each say what they did and where, and only the reversible ones offer UNDO`() {
         host()
-        // "Copied P1 · Selection": the verb, the photo and the folder ([USER 2026-11-12] decision #33 (1)).
+        // "Copied P1 · Selection": the verb, the photo and the folder (decision #33 (1) of 2026-11-12).
         data class Case(val key: Key, val words: String, val undo: Boolean)
         val cases = listOf(
             Case(Key.C, "Copied P1 · Selection", undo = false),

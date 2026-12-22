@@ -307,7 +307,7 @@ class ScanImagesUseCase @Inject constructor(
                 shadowClipping = clippingResult?.second,
                 aestheticScore = null
             )
-            // Learn's facts ([USER 2026-11-12] decision #19, option C): the debrief's smaller set,
+            // Learn's facts (decision #19 of 2026-11-12, option C): the debrief's smaller set,
             // from this decode, with the cached values of a photo scanned only for what it lacked.
             if (recordFacts) facts.record(image, bitmap, known?.filledFrom(computed) ?: computed)
             computed

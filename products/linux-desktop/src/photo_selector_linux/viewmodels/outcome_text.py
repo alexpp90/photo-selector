@@ -1,6 +1,6 @@
 """The words of a Move, Copy or Trash outcome, shown and spoken (decision #33 (1)).
 
-``[USER 2026-11-12]`` decision #33 (1): a confirmation names the companions and the destination.
+Decision #33 (1) of 2026-11-12: a confirmation names the companions and the destination.
 One formatter makes both texts, so the visible line and what a screen reader says cannot drift:
 
 ==============  ==================================  =============================================================
