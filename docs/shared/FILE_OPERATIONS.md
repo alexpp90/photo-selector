@@ -54,7 +54,9 @@ present and complete.
   1. Write the destination file under its collision-free name (and `fsync` on POSIX cross-mount
      transfers).
   2. Verify that the destination exists, its recorded display name matches the requested name (on
-     SAF providers), and its byte size equals the source byte size ($\text{size} > 0$).
+     SAF providers), and its byte size equals the source byte size ($\text{size} > 0$). When an
+     Android provider reports no size for the source (null or 0), the copy counts only if it is not
+     empty and as long as the bytes read; it is then not verified, so the move keeps the source.
   3. Unlink the source file **only after** verification succeeds for the file (or for the entire
      staged bundle on desktop two-phase transactions).
 - If verification fails, any newly created partial destination file from the failed transfer is
