@@ -6,16 +6,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -55,11 +59,9 @@ class LearnKeyFocusTest {
         override val isWindowFocused: Boolean get() = windowFocused
     }
     private val rated = mutableListOf<Int>()
-    private lateinit var focusManager: FocusManager
 
     private fun host() {
         rule.setContent {
-            focusManager = LocalFocusManager.current
             CompositionLocalProvider(LocalWindowInfo provides windowInfo) {
                 InspectScreenContent(
                     currentImage = photo,
@@ -97,8 +99,11 @@ class LearnKeyFocusTest {
         host()
         windowFocused = false
         rule.waitForIdle()
-        rule.runOnIdle { focusManager.clearFocus(force = true) }
+        // Something inside the screen holds the focus, as after a click on it. (clearFocus would
+        // prove nothing: Compose gives the focus straight back to the screen.)
+        rule.onAllNodes(isFocusable() and hasAnyAncestor(hasTestTag("inspect_screen"))).onFirst().requestFocus()
         rule.waitForIdle()
+        rule.onNodeWithTag("inspect_screen").assertIsNotFocused()
 
         windowFocused = true
         rule.waitForIdle()
