@@ -34,7 +34,11 @@ from photo_selector_linux.core.fs_transfer import (  # noqa: F401
     _copy_file,
     _entry_path,
     _move_no_overwrite,
+    _require_primary_present,
     _resolve_bundle_destinations,
+    in_flight_to_clean,
+    raise_if_photo_not_restored,
+    remove_replicas,
 )
 from photo_selector_linux.core.trash import _HAVE_GIO, TrashMixin  # noqa: F401
 
@@ -105,29 +109,9 @@ class FileCullingManager(TrashMixin):
                 raise
             # If statvfs is unsupported on host, proceed
 
-    @staticmethod
-    def _in_flight_to_clean(
-        in_flight: Optional[Tuple[Path, Path]], error: BaseException
-    ) -> List[Tuple[Path, Path]]:
-        """The in-flight pair to clean up after ``error``. When the exclusive create itself failed
-        because the name exists, the file there belongs to someone else and is never removed."""
-        if in_flight is None or isinstance(error, FileExistsError):
-            return []
-        return [in_flight]
-
-    @staticmethod
-    def _remove_replicas(pairs: List[Tuple[Path, Path]]) -> List[Tuple[Path, Path]]:
-        """Unlink the destination replica of each ``(source, replica)`` pair; return the pairs whose
-        replica could not be removed (they are still on disk and must be reported)."""
-        leftovers: List[Tuple[Path, Path]] = []
-        for src, dst in pairs:
-            if src.resolve() != dst.resolve() and dst.exists():
-                try:
-                    dst.unlink()
-                except Exception as err:
-                    logger.error("Could not remove the replica %s: %s", dst, err)
-                    leftovers.append((src, dst))
-        return leftovers
+    # Cleanup helpers live in fs_transfer (file_ops.py stays under its size ceiling).
+    _in_flight_to_clean = staticmethod(in_flight_to_clean)
+    _remove_replicas = staticmethod(remove_replicas)
 
     def move_candidate(
         self,
@@ -137,6 +121,7 @@ class FileCullingManager(TrashMixin):
         selection_folder_name: Optional[str] = None,
     ) -> CullingRecord:
         """Atomically move candidate photo and all bound companions to Selection/ (R-LINUX-CULL-03)."""
+        _require_primary_present(candidate)  # before the Selection folder is created
         sel_dir = self._get_selection_dir(root_dir, selection_folder_name or selection_folder)
         planned_moves = self._resolve_bundle_destinations(candidate, sel_dir)
         targets = [src for src, _ in planned_moves]
@@ -295,6 +280,7 @@ class FileCullingManager(TrashMixin):
         selection_folder_name: Optional[str] = None,
     ) -> CullingRecord:
         """Atomically copy candidate photo and all bound companions to Selection/ (R-LINUX-CULL-04)."""
+        _require_primary_present(candidate)  # before the Selection folder is created
         sel_dir = self._get_selection_dir(root_dir, selection_folder_name or selection_folder)
         planned_copies = self._resolve_bundle_destinations(candidate, sel_dir)
         targets = [src for src, _ in planned_copies]
@@ -485,6 +471,7 @@ class FileCullingManager(TrashMixin):
             # === Transactional Copy Undo ===
             # Strict Invariant: Delete ONLY the destination copy in Selection/.
             # NEVER modify, touch, or delete the original source media on disk!
+            record.not_restored = []
             for src, dst in record.affected_paths:
                 src_res = src.resolve()
                 dst_res = dst.resolve()
@@ -493,6 +480,8 @@ class FileCullingManager(TrashMixin):
                         dst.unlink()
                     except Exception as e:
                         raise FileCullingError(f"Failed to delete destination copy during undo: {e}") from e
+                elif dst_res != src_res:
+                    record.not_restored.append(dst)  # the replica was gone already: say so
             if candidate:
                 candidate.status = record.previous_status
             return True
@@ -521,10 +510,16 @@ class FileCullingManager(TrashMixin):
             undo_targets = self._resolve_undo_targets(restore_record, candidate)
             restored_pairs: List[Tuple[Path, Path]] = []
             completed_moves: List[Tuple[Path, Path]] = []
+            missing: List[Tuple[Path, Path]] = []
             try:
                 for orig_src, restore_target, dst in undo_targets:
                     target_res = restore_target.resolve()
                     dst_res = dst.resolve()
+                    if dst_res != target_res and not dst.exists():
+                        # Not in the Selection any more (removed by the user): nothing to restore,
+                        # and it must not be counted as restored.
+                        missing.append((orig_src, dst))
+                        continue
                     if dst_res != target_res and dst.exists():
                         restore_target.parent.mkdir(parents=True, exist_ok=True)
                         if self._dev_of(restore_target.parent) == self._dev_of(dst):
@@ -568,6 +563,8 @@ class FileCullingManager(TrashMixin):
                         raise FileCullingError(
                             f"Failed to delete the copy of {src.name} during undo: {e}"
                         ) from e
+
+            raise_if_photo_not_restored(record, missing)
 
             if candidate:
                 self._update_candidate_restored_paths(candidate, restored_pairs)
