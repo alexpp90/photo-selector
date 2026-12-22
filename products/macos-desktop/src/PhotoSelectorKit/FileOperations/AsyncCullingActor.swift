@@ -204,10 +204,12 @@ public actor AsyncCullingActor {
             return []
         }
 
-        // If job was cancelled before execution completed, undo is a clean no-op
-        if cancelledJobIDs.contains(record.jobID) && !executedJobIDs.contains(record.jobID) {
-            return []
-        }
+        // A record that names files proves the job ran on disk. The actor forgets the IDs of old
+        // jobs (`retainedJobLimit`), so "not in `executedJobIDs`" must never turn such an undo into a
+        // silent no-op: the caller's record is the truth (an undo never fails silently). A job that
+        // was cancelled before it ran has no files and left through the guard above.
+        executedJobIDs.insert(record.jobID)
+        track(record.jobID)
 
         var restoredURLs: [URL] = []
         let originalDir = record.originalPrimaryURL.deletingLastPathComponent()
