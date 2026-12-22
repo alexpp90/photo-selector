@@ -16,8 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A photo you copied to the Selection is still marked as copied, counted once and refused a second filing ("Already copied") when you open its folder again, after a restart too. If the copy has since been deleted from the Selection, or the photo has changed, it opens undecided.
 
 ### Fixed
-- A move that has to copy the photo now makes sure the copy is written to the storage before the original is removed; if that fails the original stays and the move is reported as not done.
 
+- A move that has to copy the photo now makes sure the copy is written to the storage before the original is removed; if that fails the original stays and the move is reported as not done.
 - **Duplicates no longer offers a photo you already deleted in Cull.** A delete you can still undo in Cull counts as gone there, so deleting the other copy cannot lose both; the copy comes back if you undo. A copy you delete in Duplicates while a scan runs also stays deleted instead of reappearing with the next batch.
 - The **safe to format** line on the Done card says "Checking" while copies or moves are still running, instead of ruling on the ones that finished.
 - A sidecar (`.xmp`) a rating created now travels with its photo when you move, copy or delete it afterwards, and comes back with Undo.
