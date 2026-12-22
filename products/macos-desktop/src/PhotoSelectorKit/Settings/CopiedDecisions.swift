@@ -91,22 +91,23 @@ public struct CopiedDecisions {
         guard !recorded.isEmpty, let selectionFolder,
               let names = try? FileManager.default.contentsOfDirectory(atPath: selectionFolder.path)
         else { return [] }
-        let present = Set(names.map { copyKey(forFilename: $0) })
+        // Every name as it is, and the name it was filed under before a collision suffix. The photo's
+        // own name is never shortened: a camera may write `DSC-1234.JPG` beside `DSC-1235.JPG`.
+        let present = Set(names.flatMap { [$0.lowercased(), nameWithoutCollisionSuffix($0)] })
         return recorded.filter { identity in
             // The identity is "<relative path>|<seconds>"; the copy keeps the file name only.
             guard let bar = identity.lastIndex(of: "|") else { return false }
             let relativePath = String(identity[identity.startIndex..<bar])
             let name = (relativePath as NSString).lastPathComponent
-            return present.contains(copyKey(forFilename: name))
+            return present.contains(name.lowercased())
         }
     }
 
-    /// File name without a collision suffix (`-2`, `-3`, ...), lower-cased: what a copy and its
-    /// photo have in common.
-    private static func copyKey(forFilename name: String) -> String {
+    /// Lower-cased file name without a collision suffix (`-2`, `-3`, ... `-999`).
+    private static func nameWithoutCollisionSuffix(_ name: String) -> String {
         let ns = name as NSString
         var stem = ns.deletingPathExtension
-        if let range = stem.range(of: #"-\d+$"#, options: .regularExpression), range.lowerBound != stem.startIndex {
+        if let range = stem.range(of: #"-([2-9]|[1-9]\d{1,2})$"#, options: .regularExpression), range.lowerBound != stem.startIndex {
             stem.removeSubrange(range)
         }
         return (stem + "." + ns.pathExtension).lowercased()

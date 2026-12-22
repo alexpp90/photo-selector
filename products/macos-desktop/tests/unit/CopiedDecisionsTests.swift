@@ -142,6 +142,9 @@ struct CopiedDecisionsTests {
         let recorded: Set<String> = ["A.JPG|1", "sub/B.JPG|2", "C.JPG|3"]
         #expect(CopiedDecisions.existingCopies(recorded: recorded, selectionFolder: selection) == ["A.JPG|1", "sub/B.JPG|2"])
         #expect(CopiedDecisions.existingCopies(recorded: recorded, selectionFolder: nil).isEmpty)
+        // A camera name that ends in a number is not a collision suffix of its neighbour.
+        try Data().write(to: selection.appendingPathComponent("DSC-1235.JPG"))
+        #expect(CopiedDecisions.existingCopies(recorded: ["DSC-1234.JPG|4", "DSC-1235.JPG|5"], selectionFolder: selection) == ["DSC-1235.JPG|5"])
         #expect(CopiedDecisions.existingCopies(recorded: recorded, selectionFolder: selection.appendingPathComponent("gone")).isEmpty)
     }
 }

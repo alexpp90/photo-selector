@@ -1044,6 +1044,7 @@ public final class CullingWorkspaceViewModel: ObservableObject {
                                 originalPrimaryURL: record.originalPrimaryURL,
                                 affectedURLs: record.affectedURLs,
                                 trashedPairs: record.trashedPairs,
+                                unremovedSourceURLs: record.unremovedSourceURLs,
                                 previousStatus: stack[idx].previousStatus,
                                 timestamp: record.timestamp
                             )

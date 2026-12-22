@@ -225,6 +225,10 @@ public final class DuplicateFinderViewModel: ObservableObject {
     // MARK: - Scanning
     public func startScan(directoryURL: URL? = nil) {
         scanTask?.cancel()
+        // A scoring pass over the old results must not finish into the new scan.
+        scoreTask?.cancel()
+        scoreTask = nil
+        scoringToken = nil
         let scanURL = directoryURL ?? targetDirectoryURL
         guard let scanURL else {
             self.scanState = .idle

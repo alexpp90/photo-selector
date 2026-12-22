@@ -242,11 +242,18 @@ public actor AsyncCullingActor {
                     toRestore.append(item)
                 }
             }
-            restoredURLs = try restoreBundleToOriginalDirectory(
-                items: toRestore,
-                originalDir: originalDir,
-                primaryStem: primaryStem
-            )
+            do {
+                restoredURLs = try restoreBundleToOriginalDirectory(
+                    items: toRestore,
+                    originalDir: originalDir,
+                    primaryStem: primaryStem
+                )
+            } catch let error as FileCullingError {
+                // The files are gone for good: keeping the record would offer the same undo again
+                // and block the earlier ones.
+                if case .fileNotFound = error { forget(record.jobID) }
+                throw error
+            }
             for item in stillHome where fileManager.fileExists(atPath: item.sourceURL.path) {
                 try fileManager.removeItem(at: item.sourceURL)
             }
@@ -316,6 +323,8 @@ public actor AsyncCullingActor {
                         previousStatus: record.previousStatus,
                         timestamp: record.timestamp
                     )
+                } else {
+                    forget(record.jobID)
                 }
                 throw error
             }
@@ -436,6 +445,7 @@ public actor AsyncCullingActor {
     ) throws -> [URL] {
         var validItems: [(sourceURL: URL, unsuffixedName: String, unsuffixedDest: URL)] = []
         var hasCollision = false
+        var firstMissing: URL?
 
         for item in items {
             let unsuffixedDest = originalDir.appendingPathComponent(item.unsuffixedName)
@@ -450,6 +460,7 @@ public actor AsyncCullingActor {
             }
 
             guard fileManager.fileExists(atPath: item.sourceURL.path) else {
+                if firstMissing == nil { firstMissing = item.sourceURL }
                 continue
             }
 
@@ -460,6 +471,9 @@ public actor AsyncCullingActor {
         }
 
         guard !validItems.isEmpty else {
+            // Nothing left to bring back (the moved file was deleted, the Trash was emptied): the
+            // caller must not report "undone" and list a photo that has no file.
+            if let firstMissing { throw FileCullingError.fileNotFound(firstMissing) }
             return []
         }
 
