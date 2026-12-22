@@ -1148,7 +1148,7 @@ class SafTransferEngine(
                     output.flush()
                 }
             }
-            if (bytesCopied >= 0L && ((syncRequired && destFile.uri.authority in deviceStorageAuthorities) || policy.syncDestination(destFile.uri))) {
+            if (bytesCopied >= 0L && shouldSync(destFile.uri, syncRequired)) {
                 syncCopy(resolver, destFile.uri)
             }
         } catch (e: CancellationException) {
@@ -1315,6 +1315,10 @@ class SafTransferEngine(
         Log.w(TAG, "Could not clean up failed copy: ${destFile.uri}", e)
         false
     }
+
+    /** A move's copy is flushed on the device's own storage; any copy when the policy asks (see [deviceStorageAuthorities]). */
+    private fun shouldSync(uri: Uri, syncRequired: Boolean): Boolean =
+        (syncRequired && uri.authority in deviceStorageAuthorities) || policy.syncDestination(uri)
 
     /**
      * Flush the written copy. A provider that has no file descriptor to sync, or whose descriptor

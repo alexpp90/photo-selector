@@ -4,11 +4,11 @@
         <error line="60" column="1" source="standard:no-blank-line-before-rbrace" />
     </file>
     <file name="src/com/photoselector/saf/SafTransferEngine.kt">
-        <error line="85" column="9" source="standard:spacing-between-declarations-with-comments" />
-        <error line="733" column="44" source="standard:function-literal" />
-        <error line="733" column="45" source="standard:wrapping" />
-        <error line="767" column="10" source="standard:wrapping" />
-        <error line="767" column="11" source="standard:function-literal" />
+        <error line="99" column="9" source="standard:spacing-between-declarations-with-comments" />
+        <error line="747" column="44" source="standard:function-literal" />
+        <error line="747" column="45" source="standard:wrapping" />
+        <error line="781" column="10" source="standard:wrapping" />
+        <error line="781" column="11" source="standard:function-literal" />
     </file>
     <file name="tests/unit/com/photoselector/saf/FakeSafDocumentsProvider.kt">
         <error line="39" column="9" source="standard:spacing-between-declarations-with-comments" />

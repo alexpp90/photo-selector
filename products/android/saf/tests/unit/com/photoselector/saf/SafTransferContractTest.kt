@@ -566,11 +566,22 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
     }
 
     @Test
-    fun `the default flush is Os fsync and reports the errno as an ErrnoException`() {
-        val closed = java.io.FileInputStream(File(rootDir.also { it.mkdirs() }, "probe.bin").apply { writeText("x") }).use { it.fd }
-        val thrown = runCatching { engine.fileSync(closed) }.exceptionOrNull()
+    fun `the default flush is Os fsync, so a failure reaches the engine as an ErrnoException`() = runTest {
+        io.mockk.mockkStatic(android.system.Os::class)
+        try {
+            io.mockk.every { android.system.Os.fsync(any()) } throws android.system.ErrnoException("fsync", android.system.OsConstants.EIO)
+            val thrown = runCatching { engine.fileSync(java.io.FileDescriptor()) }.exceptionOrNull()
+            assertTrue("expected ErrnoException, got $thrown", thrown is android.system.ErrnoException)
 
-        assertTrue("expected ErrnoException, got $thrown", thrown is android.system.ErrnoException)
+            // And end to end: the default flush failing for real keeps the source of a move.
+            asDeviceStorage()
+            val srcFile = File(rootDir, "IMG_0520.JPG").apply { writeText("payload") }
+            val result = move(srcFile.name)
+            assertFalse(result.success)
+            assertTrue(srcFile.exists())
+        } finally {
+            io.mockk.unmockkStatic(android.system.Os::class)
+        }
     }
 
     @Test
