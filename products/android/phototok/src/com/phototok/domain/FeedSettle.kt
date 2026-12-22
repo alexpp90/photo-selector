@@ -45,6 +45,21 @@ object FeedSettle {
         if (unchanged) {
             return Result(sorted.map { nowByUri[it.uri] ?: it }, sortedIndex, changed = false)
         }
+        val merged = mergeInto(sorted, gone, extras, nowImages, nowByUri)
+        val target = if (viewedNow != readViewedUri) viewedNow else sorted.getOrNull(sortedIndex)?.uri
+        val index = target?.let { uri -> merged.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 }
+            ?: nowIndex.coerceIn(0, (merged.size - 1).coerceAtLeast(0))
+        return Result(merged, index, changed = true)
+    }
+
+    /** [sorted] without the photos in [gone], their now-instances, and each of [extras] after its predecessor. */
+    private fun mergeInto(
+        sorted: List<ImageItem>,
+        gone: Set<String>,
+        extras: List<ImageItem>,
+        nowImages: List<ImageItem>,
+        nowByUri: Map<String, ImageItem>,
+    ): ArrayList<ImageItem> {
         val merged = ArrayList<ImageItem>(sorted.size + extras.size)
         for (item in sorted) if (item.uri !in gone) merged += nowByUri[item.uri] ?: item
         for (extra in extras) {
@@ -53,9 +68,6 @@ object FeedSettle {
                 .firstNotNullOfOrNull { prev -> merged.indexOfFirst { it.uri == prev.uri }.takeIf { it >= 0 } }
             merged.add((before?.plus(1)) ?: 0, extra)
         }
-        val target = if (viewedNow != readViewedUri) viewedNow else sorted.getOrNull(sortedIndex)?.uri
-        val index = target?.let { uri -> merged.indexOfFirst { it.uri == uri } }?.takeIf { it >= 0 }
-            ?: nowIndex.coerceIn(0, (merged.size - 1).coerceAtLeast(0))
-        return Result(merged, index, changed = true)
+        return merged
     }
 }
