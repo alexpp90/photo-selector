@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The noise floor of the sharpness score (`[USER 2026-11-16]` D6, agy FD-B-21) on synthetic grey
+ * The noise floor of the sharpness score (D6 of 2026-11-16, agy FD-B-21) on synthetic grey
  * images at an analysis size the scan decodes: before it, the Laplacian variance of sensor noise
  * read as edge detail, and a grainy blank frame outscored a crisp clean one.
  */

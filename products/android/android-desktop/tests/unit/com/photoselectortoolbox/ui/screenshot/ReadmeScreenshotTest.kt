@@ -134,7 +134,7 @@ class ReadmeScreenshotTest {
         rule.waitForIdle()
 
         // What the caption says is on it: the labelled sidebar (Cull, Stats, Tools, Setup: Learn
-        // is behind Tools since [USER 2026-11-12] decision #18), the named metric rows.
+        // is behind Tools since decision #18 of 2026-11-12), the named metric rows.
         assertTrue(rule.onAllNodes(hasText("Tools")).fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodes(hasText("Sharpness")).fetchSemanticsNodes().isNotEmpty())
         // And what it must not show: no aesthetic score row (REQ-AND-FEATURE.02), no snackbar.

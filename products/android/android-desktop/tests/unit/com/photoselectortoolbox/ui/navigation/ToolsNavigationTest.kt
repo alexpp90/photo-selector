@@ -42,7 +42,7 @@ import org.robolectric.annotation.GraphicsMode
 import com.photoselectortoolbox.testing.en
 
 /**
- * One culling desk with tools beside it ([USER 2026-11-12] decision #18): the sidebar, the rail
+ * One culling desk with tools beside it (decision #18 of 2026-11-12): the sidebar, the rail
  * and the bottom bar offer Cull, Stats, Tools and Setup, and Tools opens a menu with Learn and
  * Dupes. Learn carries no Beta label since Compare shows both frames and its progress is stored
  * (the label's exit condition, decision #18). Hosted at the reference geometry (1480 x 924 dp).

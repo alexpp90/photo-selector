@@ -69,7 +69,7 @@ object SelectionActionLabels {
      * for a photographer who renamed the folder — and the snackbar is the only
      * thing on screen that says where the photograph went.
      *
-     * When the destination is a custom folder ([customFolderName], `[USER 2026-11-04]`) it is
+     * When the destination is a custom folder ([customFolderName], decision of 2026-11-04) it is
      * named too, `Moved to «Keepers › Selection»`, because "Moved to Selection" does not say
      * which of the user's folders called Selection. The control keeps the bare verb; only this
      * sentence carries the place.

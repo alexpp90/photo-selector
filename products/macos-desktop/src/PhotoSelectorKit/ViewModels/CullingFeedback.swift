@@ -22,7 +22,7 @@ public enum CullingFeedback {
         return "\(verb) to \(destinationFolder) as \(primary.lastPathComponent)\(suffix)"
     }
 
-    /// The confirmation of a photo that took companions along ([USER 2026-11-12] decision #33, item 1):
+    /// The confirmation of a photo that took companions along (decision #33 of 2026-11-12, item 1):
     /// "Moved IMG_0001 +2 · Selection" (the visible form: file name without extension, "+N" companions,
     /// the destination) and the spoken form "Moved IMG_0001.CR3 and 2 companion files to Selection".
     /// `nil` for a single file, which keeps the plain toast. A long name is cut in the middle so "+N" and

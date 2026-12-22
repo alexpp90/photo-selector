@@ -2,7 +2,7 @@ import Testing
 import Foundation
 @testable import PhotoSelectorKit
 
-/// [USER 2026-11-12] decision #29 (docs/shared/FILE_OPERATIONS.md): a copied photo is decided, marked,
+/// Decision #29 of 2026-11-12 (docs/shared/FILE_OPERATIONS.md): a copied photo is decided, marked,
 /// counted once and out of Remaining, and a later Move or second Copy files nothing twice.
 @Suite("A copied photo is decided and is never filed twice")
 @MainActor

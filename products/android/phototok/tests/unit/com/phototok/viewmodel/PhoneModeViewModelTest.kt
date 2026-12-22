@@ -3195,7 +3195,7 @@ class PhoneModeViewModelTest {
     }
 
     /**
-     * REQ-TOK-FEATURE.23 (`[USER 2026-11-04]`): the destination Settings shows is where a copy
+     * REQ-TOK-FEATURE.23 (decision of 2026-11-04): the destination Settings shows is where a copy
      * lands. The feed's copy and Settings' row take their tree and subfolder from one resolution,
      * for a custom folder and for the default inside the source folder.
      */

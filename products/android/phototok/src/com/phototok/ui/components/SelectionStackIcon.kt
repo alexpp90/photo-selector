@@ -9,7 +9,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The Selection button's glyph: a stack of photos with a star on the front one — the place the
- * photos you keep collect in ([USER 2026-10-24], usability panel: no persona recognised the
+ * photos you keep collect in (decision of 2026-10-24, usability panel: no persona recognised the
  * bookmark stack, three reached for the Favourite chip). Composed from two Material paths,
  * `filter_none` (the stack) and `star`, as no stock glyph shows a starred stack.
  */

@@ -2,7 +2,7 @@ import Foundation
 
 /// A photo that is already filed is decided: a second Copy, or a Move after a Copy, files nothing a
 /// second time (no `-2` beside the first file). The press is answered with a notice instead
-/// ([USER 2026-11-12] decision #29, `docs/shared/FILE_OPERATIONS.md`).
+/// (decision #29 of 2026-11-12, `docs/shared/FILE_OPERATIONS.md`).
 public enum RepeatFiling {
     public struct Notice: Equatable, Sendable {
         public let title: String

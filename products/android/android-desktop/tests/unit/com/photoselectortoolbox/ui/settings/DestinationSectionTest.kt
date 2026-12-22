@@ -34,9 +34,9 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Settings → "Where photos go" (`[USER 2026-11-04]`: "I do not understand where the pictures
- * go when they get moved. There should be a selection: Custom Path or Working folder with the
- * full transparency what that folder is currently"), hosted with plain state so every branch
+ * Settings → "Where photos go" (REQ-AND-WORKFLOW.02, decision of 2026-11-04: a
+ * choice of Custom folder or Working folder, and the folder each one currently is), hosted
+ * with plain state so every branch
  * of the section is on screen: both radio rows, the path line of each state, the warning for a
  * lost folder, and what a tap asks for.
  */

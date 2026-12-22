@@ -9,7 +9,7 @@ data class TrashItem(
 
 /**
  * How a delete splits between the system bin and a permanent delete. [bin] files are
- * MediaStore-indexed phone photos (REQ-TOK-GESTURE.03, [USER 2026-11-12] decision #13); [permanent]
+ * MediaStore-indexed phone photos (REQ-TOK-GESTURE.03, decision #13 of 2026-11-12); [permanent]
  * files are everything without a bin: SD card, USB, cloud, and files MediaStore does not index.
  */
 data class DeleteSplit(val bin: Int, val permanent: Int) {

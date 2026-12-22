@@ -190,7 +190,7 @@ class ControlsGuideSolverTest {
         assertTrue(plans.none { it.id == GuideAnchor.INFO || it.id == GuideAnchor.LOGO })
     }
 
-    /** Casual "surprise me" ([USER 2026-11-12] decision #14): between Reload and Help, every callout clear. */
+    /** Casual "surprise me" (decision #14 of 2026-11-12): between Reload and Help, every callout clear. */
     @Test
     fun casual_surprise_sits_between_reload_and_help_and_every_top_callout_fits() {
         val icons = listOf(GuideAnchor.RELOAD, GuideAnchor.SURPRISE, GuideAnchor.HELP, GuideAnchor.SETTINGS)

@@ -245,7 +245,7 @@ def test_the_selected_pill_opens_the_selection_folder(ui):
 
 
 def test_previous_and_next_are_arrows_that_do_not_read_as_a_key(ui):
-    """[USER 2026-11-12] decision #33 (3): no text on the PREVIOUS and NEXT tiles, a spoken name instead."""
+    """Decision #33 (3) of 2026-11-12: no text on the PREVIOUS and NEXT tiles, a spoken name instead."""
     from gi.repository import Gtk
 
     win, _root = ui

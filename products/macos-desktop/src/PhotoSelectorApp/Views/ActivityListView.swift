@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotoSelectorKit
 
-/// The Activity list ([USER 2026-11-12] decision #23): the decisions of this folder, newest first,
+/// The Activity list (decision #23 of 2026-11-12): the decisions of this folder, newest first,
 /// at most 100. Each row is one spoken item; a click selects the photo while it is in the folder.
 struct ActivityListView: View {
     @ObservedObject var viewModel: CullingWorkspaceViewModel

@@ -29,7 +29,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * *Write ratings into photos* (`[USER 2026-11-12]` decision #16, REQ-AND-RATING.01): the writer
+ * *Write ratings into photos* (decision #16 of 2026-11-12, REQ-AND-RATING.01): the writer
  * the app is built with (Hilt's constructor, reading [SettingsRepository]) embeds a rating in a
  * JPEG only while the setting is on. Off — the fresh-install default — the photo is not touched
  * and the rating stays in the app; RAW and TIFF sidecars are written either way, because they

@@ -113,6 +113,6 @@ class ScoringPassMixin:
         anchor, self._scoring_anchor = self._scoring_anchor, None
         if anchor is not None and self.current_photo is anchor:
             self.current_index = 0  # not navigated meanwhile: start the sweep at the lowest
-        if total:  # [USER 2026-11-12] decision #33 (4): the outcome line, nothing at 0
+        if total:  # decision #33 (4) of 2026-11-12: the outcome line, nothing at 0
             self._notify(f"Scored {total} more", "status")
         self._notify_state_changed()

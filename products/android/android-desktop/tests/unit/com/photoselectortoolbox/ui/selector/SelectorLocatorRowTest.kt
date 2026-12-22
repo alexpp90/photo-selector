@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 import kotlin.math.roundToInt
 
 /**
- * The locator row (`[USER 2026-11-04]`, REQ-AND-WORKFLOW.06 Sort order, .07 Go to photo): the
+ * The locator row (decision of 2026-11-04, REQ-AND-WORKFLOW.06 Sort order, .07 Go to photo): the
  * Go chip with the position counter and the Sort chip, last in the control block, right of
  * the current frame. Hosted at fixed sizes with the real block, so each rung of the ladder is
  * reached by the size alone and the tests run under Robolectric and on CI's phone-class

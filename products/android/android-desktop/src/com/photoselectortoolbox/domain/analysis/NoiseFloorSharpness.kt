@@ -6,7 +6,7 @@ import kotlin.math.sqrt
 
 /**
  * The sharpness maths on a grey image, free of OpenCV so it runs on plain JVM tests
- * (REQ-AND-ALGO.01, `[USER 2026-11-16]` D6).
+ * (REQ-AND-ALGO.01, D6 of 2026-11-16).
  *
  * Centre 50 % crop → [gridSize]×[gridSize] blocks → the variance of the 4-neighbour Laplacian in
  * each block, minus a **noise floor** → the largest. Without the floor, sensor noise read as edge

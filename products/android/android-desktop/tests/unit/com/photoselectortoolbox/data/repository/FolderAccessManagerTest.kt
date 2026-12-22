@@ -125,7 +125,7 @@ class FolderAccessManagerTest {
         settings.setLastFolderUri(null)
     }
 
-    // ── The custom Selection destination (B-8, [USER 2026-11-04]) ─────────
+    // ── The custom Selection destination (B-8, decision of 2026-11-04) ─────────
 
     private suspend fun resetDestination(settings: SettingsRepository, backend: FakeSafGrantBackend) {
         settings.setLastFolderUri(null)

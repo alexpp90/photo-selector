@@ -188,7 +188,7 @@ internal fun SortMenu(sort: SortControl) {
 }
 
 /**
- * The locator row (`[USER 2026-11-04]`): two chips that say where you are and let you move
+ * The locator row (decision of 2026-11-04): two chips that say where you are and let you move
  * or reorder — the **Go** chip (the position counter, opens "Go to photo") and the **Sort**
  * chip (opens the order menu).
  *

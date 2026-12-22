@@ -34,7 +34,7 @@
 ```
 
 ¹ The sidebar's Tools entry opens Learn (`ui/inspect/`) and Dupes (`ui/duplicates/`)
-([USER 2026-11-12] decision #18).
+(decision #18 of 2026-11-12).
 
 ### Layer Responsibilities
 

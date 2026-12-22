@@ -841,7 +841,7 @@ class SafTransferTest {
         assertFalse(File(rootDir, "Selection/RAW/DSC_0003-2.xmp").exists())
     }
 
-    // ── Where photos go: the Settings description and the transfer agree ([USER 2026-11-04]) ──
+    // ── Where photos go: the Settings description and the transfer agree (decision of 2026-11-04) ──
 
     // REQ-AND-WORKFLOW.02
     @Test

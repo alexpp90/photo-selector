@@ -357,7 +357,7 @@ fun PhoneModeScreen(
         )
     }
 
-    // Delete all is running: progress and Cancel, the feed below takes no input ([USER 2026-11-16] D2).
+    // Delete all is running: progress and Cancel, the feed below takes no input (D2 of 2026-11-16).
     uiState.cardClearProgress?.let { progress ->
         CardClearProgressSheet(progress = progress, onCancel = viewModel::cancelClearEntireCard)
     }
@@ -755,7 +755,7 @@ internal fun SettingsSheet(
 }
 
 /**
- * Shows [feedback] once in [hostState]. A delete's feedback carries Undo ([USER 2026-10-24]), which
+ * Shows [feedback] once in [hostState]. A delete's feedback carries Undo (decision of 2026-10-24), which
  * calls [onUndoDelete] (the same restore as the bar's Revert button).
  */
 @Composable

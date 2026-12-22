@@ -64,8 +64,8 @@ import com.photoselectortoolbox.testing.en
 
 /**
  * The whole user path to Sort and Go to photo, through the real screen and the real
- * ViewModel (`[USER 2026-11-04]`: "the option to jump to a position ... to a date ... to
- * change the sorting ... I think right of the current image might be good"): the locator row
+ * ViewModel (REQ-AND-LAYOUT.28, decision of 2026-11-04: jump to a position or a
+ * date and change the sorting, from controls right of the current frame): the locator row
  * right of the current frame, the `S` and `G` keys, the Sort menu that re-orders the folder,
  * the date picker that lands on a day. The chips' own geometry is in [SelectorLocatorRowTest];
  * this proves they are wired to what the screen does.

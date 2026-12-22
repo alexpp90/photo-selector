@@ -301,7 +301,7 @@ class ActionFeedbackClassTest {
      * F-TOK-018: the delete flow told three stories (the dialog "no trash", then "moved to trash",
      * then Undo). The snackbar after a delete must not claim a bin, because the same snackbar follows
      * a delete with and without one; only the dialog of a bin source names the bin, and the dialog
-     * without one never does ([USER 2026-11-12] decision #13).
+     * without one never does (decision #13 of 2026-11-12).
      */
     @Test
     @Requirement("REQ-TOK-GESTURE.03")

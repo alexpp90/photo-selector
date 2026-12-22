@@ -47,7 +47,7 @@ enum class FirstRunHint(val key: String) {
     CARD_IMPORT("card_import"),
 
     /**
-     * The first "surprise me" in Casual ([USER 2026-11-12] decision #14): the shuffle's rule, unseen
+     * The first "surprise me" in Casual (decision #14 of 2026-11-12): the shuffle's rule, unseen
      * photos first, is not visible in the result. Once per install; "Reset tips" brings it back.
      */
     SURPRISE("surprise");

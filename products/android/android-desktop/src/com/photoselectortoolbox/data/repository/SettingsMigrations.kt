@@ -13,7 +13,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 internal val SETTINGS_MIGRATIONS: List<DataMigration<Preferences>> = listOf(WriteRatingsIntoPhotosMigration)
 
 /**
- * *Write ratings into photos* (`[USER 2026-11-12]` decision #16, REQ-AND-RATING.01). Before the
+ * *Write ratings into photos* (decision #16 of 2026-11-12, REQ-AND-RATING.01). Before the
  * setting existed every install embedded each JPEG rating in the photo; the setting is off for a
  * new install. The first start of this version therefore stores the value once: on for an
  * install that already has settings (an earlier version ran and kept its behaviour), off for an

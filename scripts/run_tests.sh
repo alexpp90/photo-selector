@@ -976,7 +976,7 @@ if [ -d "$ROOT_DIR/private/.git" ] || [ -f "$ROOT_DIR/private/.git" ]; then
         fi
         gate "findings history summary" "framework.yml:framework" \
             python3 private/scripts/findings_history.py --check
-        # Every requirement names its enforcement; a [USER …] requirement without one fails,
+        # Every requirement names its enforcement; a maintainer-stated requirement without one fails,
         # any other unenforced requirement is reported (check_requirement_enforcement.py).
         advisory_gate "requirement enforcement named" "framework.yml:framework" \
             python3 private/scripts/check_requirement_enforcement.py --warn-exit-code 3
