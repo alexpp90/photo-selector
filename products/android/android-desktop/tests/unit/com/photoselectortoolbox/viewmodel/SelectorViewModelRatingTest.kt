@@ -238,6 +238,33 @@ class SelectorViewModelRatingTest {
         assertEquals(listOf(sidecar.uri), moved.captured.companions.map { it.uri })
     }
 
+    /** A cleared rating (0) is a decision; the older value in the file does not bring it back. */
+    @Test
+    fun `a rating cleared before the file's EXIF arrives stays cleared`() = runTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { imageRepository.getExifData(any(), any()) } coAnswers {
+            gate.await()
+            ExifData(rating = 3)
+        }
+        val viewModel = loadFolder(image("a.jpg"), image("b.jpg"))
+
+        viewModel.setRatingForCurrent(0)
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(0, viewModel.uiState.value.images[0].rating)
+        assertEquals("the EXIF itself still arrives", 3, viewModel.uiState.value.images[0].exifData?.rating)
+    }
+
+    @Test
+    fun `a photo nobody rated takes the rating its file carries`() = runTest {
+        coEvery { imageRepository.getExifData(any(), any()) } returns ExifData(rating = 3)
+        val viewModel = loadFolder(image("a.jpg"), image("b.jpg"))
+        advanceUntilIdle()
+
+        assertEquals(3, viewModel.uiState.value.images[0].rating)
+    }
+
     @Test
     fun `a rating the file could not take is kept and the user is told`() = runTest {
         coEvery { metadataWriter.writeRating(any(), any()) } returns Result.failure(java.io.IOException("no"))

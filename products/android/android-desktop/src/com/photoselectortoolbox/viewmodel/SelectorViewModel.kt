@@ -895,7 +895,7 @@ class SelectorViewModel @Inject constructor(
         photographerHasActed = true
         _uiState.update { state ->
             val updatedImages = state.images.map { img ->
-                if (img.uri == photo.uri) img.copy(rating = rating) else img
+                if (img.uri == photo.uri) img.copy(rating = rating, ratingDecided = true) else img
             }
             state.copy(images = updatedImages)
         }
@@ -2074,10 +2074,7 @@ class SelectorViewModel @Inject constructor(
     private fun updateImageExif(uri: String, exif: ExifData) {
         _uiState.update { state ->
             val updatedImages = state.images.map { img ->
-                if (img.uri == uri) {
-                    val rating = if (img.rating != 0) img.rating else exif.rating
-                    img.copy(exifData = exif, rating = rating)
-                } else img
+                if (img.uri == uri) img.withExif(exif) else img
             }
             state.copy(images = updatedImages)
         }

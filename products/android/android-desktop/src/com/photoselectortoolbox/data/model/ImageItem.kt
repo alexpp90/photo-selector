@@ -31,6 +31,11 @@ data class ImageItem(
     val rating: Int = exifData?.rating ?: 0,
     val companions: List<CompanionFile> = emptyList(),
     val parentDocumentId: String? = null,
+    /**
+     * The photographer's own rating decision is in [rating], a cleared one (0) included: what the
+     * file says (its EXIF) no longer fills it in. False means "unknown", not "unrated".
+     */
+    val ratingDecided: Boolean = false,
 ) {
     /** True when the image is wider than it is tall (or dimensions unknown). */
     val isLandscape: Boolean
