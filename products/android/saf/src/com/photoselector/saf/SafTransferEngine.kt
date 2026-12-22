@@ -1119,6 +1119,17 @@ class SafTransferEngine(
                 "Provider renamed destination file to '$actualName' instead of '$desiredName'",
             )
         }
+        // The first flush saved the bytes under the temporary name. The final name must be on the
+        // storage too before a move removes the source: after a power cut the only copy would
+        // otherwise carry the temporary name, which the next transfer cleans up.
+        if (syncRequired && temporary.uri.authority in deviceStorageAuthorities) {
+            try {
+                syncCopy(storage.contentResolver, temporary.uri)
+            } catch (e: java.io.IOException) {
+                Log.e(TAG, "Could not flush the renamed copy ${temporary.uri}", e)
+                return failedCopy(temporary, e.message ?: "Could not write to the $selectionFolderName folder")
+            }
+        }
         return CopyStepResult.Success(temporary, sourceVerified = written.sourceVerified)
     }
 
@@ -1336,6 +1347,7 @@ class SafTransferEngine(
             if (SyncFailure.isRealIoFailure(e)) {
                 throw java.io.IOException("The copy could not be flushed to storage", e)
             }
+            Log.w(TAG, "$uri cannot be flushed; accepted", e)
         }
     }
 

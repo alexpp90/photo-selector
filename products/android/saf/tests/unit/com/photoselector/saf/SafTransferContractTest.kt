@@ -603,16 +603,43 @@ abstract class SafTransferContractTest(policy: SafTransferPolicy) : SafTestHarne
 
     @Test
     fun `a move that streams the copy flushes it before removing the source, whatever the policy asks`() = runTest {
-        var syncs = 0
+        // What is on the storage at each flush: the names in the destination, and the source.
+        val flushes = mutableListOf<Pair<List<String>, Boolean>>()
         asDeviceStorage()
-        engine.fileSync = { syncs++ }
         val srcFile = File(rootDir, "IMG_0500.JPG").apply { writeText("payload") }
+        engine.fileSync = {
+            flushes += File(rootDir, "Selection/JPEG").list().orEmpty().toList() to srcFile.exists()
+        }
 
         val result = move(srcFile.name)
 
         assertTrue(result.success)
-        assertEquals(1, syncs)
+        assertEquals(
+            "the bytes under the temporary name, then the final name, both before the source goes",
+            listOf(
+                listOf("IMG_0500.JPG" + SafTransferEngine.PARTIAL_SUFFIX) to true,
+                listOf("IMG_0500.JPG") to true,
+            ),
+            flushes,
+        )
         assertFalse(srcFile.exists())
+    }
+
+    @Test
+    fun `a move whose final name cannot be flushed keeps the source and leaves no copy`() = runTest {
+        asDeviceStorage()
+        var syncs = 0
+        engine.fileSync = {
+            if (++syncs == 2) throw android.system.ErrnoException("fsync", android.system.OsConstants.EIO)
+        }
+        val srcFile = File(rootDir, "IMG_0530.JPG").apply { writeText("payload") }
+
+        val result = move(srcFile.name)
+
+        assertFalse(result.success)
+        assertNull(result.destinationUri)
+        assertEquals("payload", srcFile.readText())
+        assertEquals(emptyList<String>(), File(rootDir, "Selection/JPEG").list().orEmpty().toList())
     }
 
     @Test
