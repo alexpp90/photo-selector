@@ -12,6 +12,7 @@ import com.phototok.data.repository.SettingsRepository
 import com.phototok.data.repository.StatsRepository
 import com.phototok.domain.CompanionFiles
 import com.phototok.domain.FeedOrderMode
+import com.phototok.domain.FeedSettle
 import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.FirstRunHint
 import com.phototok.domain.FolderScanInfo
@@ -419,17 +420,34 @@ internal class FeedDiscoveryHolder(
                 )
             }
 
+            val hiddenVideos = if (current.allImages.isEmpty()) imageRepository.skippedVideoCount(folderUri) else 0
+            val readAllUris = current.allImages.mapTo(HashSet()) { it.uri }
             _uiState.update {
+                // The writes above suspended: what the user did meanwhile (delete, move, Revert, a
+                // swipe) stands, the sorted order is applied to the feed as it is now.
+                val settled = FeedSettle.reconcile(
+                    sorted = sorted.images,
+                    sortedIndex = newIndex,
+                    readAllUris = readAllUris,
+                    readViewedUri = viewedUri,
+                    nowImages = it.images,
+                    nowAll = it.allImages,
+                    nowIndex = it.currentIndex,
+                )
                 it.copy(
-                    images = sorted.images,
-                    portraitSectionStart = sorted.portraitSectionStart,
-                    currentIndex = newIndex,
+                    images = settled.images,
+                    portraitSectionStart = if (settled.changed) {
+                        PhoneFeedOrdering.portraitSplit(settled.images, it.sortByOrientation)
+                    } else {
+                        sorted.portraitSectionStart
+                    },
+                    currentIndex = settled.currentIndex,
                     seenCountInFolder = seenCount,
                     isLoading = false,
                     isDiscovering = false,
                     reloadPrompt = promptToSet,
                     emptyFolderMessage = emptyMsg,
-                    hiddenVideoCount = if (current.allImages.isEmpty()) imageRepository.skippedVideoCount(folderUri) else 0,
+                    hiddenVideoCount = hiddenVideos,
                 )
             }
             if (_uiState.value.importToPhoneCamera) host.maybeShowFirstRunHint(FirstRunHint.CARD_IMPORT)

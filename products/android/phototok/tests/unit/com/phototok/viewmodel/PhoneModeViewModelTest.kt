@@ -3429,6 +3429,24 @@ class PhoneModeViewModelTest {
     }
 
     @Test
+    fun `a photo moved away while the feed settles does not come back`() = runTest {
+        phoneSettingsFlow.value = PhoneSettings(collectionAction = CollectionAction.MOVE)
+        coEvery { imageRepository.moveImage(any(), any(), any(), any()) } returns true
+        lateinit var viewModel: PhoneModeViewModel
+        // The settle suspends on settings writes after it read the feed: the user acts there.
+        coEvery { settingsRepository.setFolderScanInfo(any(), any()) } coAnswers {
+            if (viewModel.uiState.value.images.size == 2) viewModel.addToCollection()
+        }
+        every { imageRepository.discoverImages(any()) } returns flowOf(listOf(image("a.jpg", 20), image("b.jpg", 10)))
+        viewModel = buildViewModel()
+        viewModel.selectSourceFolder(Uri.parse("content://tree/photos"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("b.jpg"), viewModel.uiState.value.images.map { it.fileName })
+        assertEquals(0, viewModel.uiState.value.currentIndex)
+    }
+
+    @Test
     fun `opening the long-press menu freezes the order, so a later batch cannot change the photo it acts on`() = runTest {
         val discovery = MutableSharedFlow<List<ImageItem>>(extraBufferCapacity = 8)
         every { imageRepository.discoverImages(any()) } returns discovery
