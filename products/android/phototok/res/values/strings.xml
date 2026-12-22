@@ -8,6 +8,7 @@
     <string name="app_name">Jackpix</string>
 
     <!-- Spoken labels (TalkBack) and tooltips: not counted against the visible budget -->
+    <string name="cd_state_set_by_one_card">On, set by One card</string>
     <string name="cd_logo_camera_info">Jackpix logo, shows or hides camera info</string>
     <string name="cd_camera_info">Show or hide camera info</string>
     <string name="cd_help_show">Show controls guide</string>
@@ -77,8 +78,8 @@
     <string name="action_show_new">Show new</string>
     <string name="action_stay">Stay</string>
     <string name="action_got_it">Got it</string>
-    <string name="action_merge_pairs">Merge pairs</string>
-    <string name="action_link_both">Link both</string>
+    <string name="action_one_card">One card</string>
+    <string name="action_swipe_both">Swipe both</string>
     <string name="action_dont_change">Don\'t change</string>
     <string name="action_raw">RAW</string>
     <string name="action_jpeg">JPEG</string>
@@ -160,7 +161,7 @@
         <item quantity="other">%1$d new photos</item>
     </plurals>
     <string name="dialog_title_raw_jpeg">RAW + JPEG pairs</string>
-    <string name="dialog_body_merge_pairs">Swipes act on both files</string>
+    <string name="dialog_body_one_card">Swipes act on both files</string>
 
     <!-- First-run hints -->
     <string name="hint_title_swipe_right_favourite">Swipe right: favourite</string>
@@ -174,7 +175,7 @@
     <string name="hint_title_double_tap_zoom">Double-tap to reset</string>
     <string name="hint_title_revert">Undo restores the last delete</string>
     <string name="hint_title_raw_jpeg_pairs">RAW + JPEG pairs</string>
-    <string name="hint_body_raw_jpeg_pairs">Link them or show one format.</string>
+    <string name="hint_body_raw_jpeg_pairs">Show one card or one format.</string>
     <string name="hint_title_filter_raw">RAW only</string>
     <string name="hint_title_filter_jpeg">JPEG only</string>
     <string name="hint_title_filter_active">Filter active</string>
@@ -211,11 +212,11 @@
     <string name="snackbar_not_deleted">%1$d not deleted</string>
     <string name="snackbar_action_retry">Retry</string>
     <string name="snackbar_action_undo">Undo</string>
-    <string name="snackbar_pairs_merged">Pairs merged</string>
+    <string name="snackbar_one_card">One card per shot</string>
     <string name="snackbar_filter_raw">RAW only</string>
     <string name="snackbar_filter_jpeg">JPEG only</string>
     <string name="snackbar_filter_all">All photos</string>
-    <string name="snackbar_linked">RAW + JPEG linked</string>
+    <string name="snackbar_swipe_both">Swipes take both files</string>
     <string name="snackbar_milestone_freed">%1$s freed</string>
     <string name="snackbar_milestone_reviewed">%1$d reviewed</string>
     <string name="snackbar_selection_none">No selection yet</string>
@@ -254,7 +255,7 @@
     <string name="setting_summary_none">None</string>
     <string name="setting_title_reload">Reload folder</string>
     <string name="setting_title_selection_folder">Selection folder</string>
-    <string name="setting_title_raw_jpeg_folders">RAW / JPEG folders</string>
+    <string name="setting_title_raw_jpeg_folders">RAW / JPEG subfolders</string>
     <string name="setting_title_selection_location">Selection location</string>
     <string name="setting_summary_custom">Custom</string>
     <string name="setting_summary_in_source_folder">%1$s inside the source folder</string>
@@ -271,8 +272,8 @@
     <string name="setting_summary_deletes_unasked">Deletes without asking</string>
     <string name="setting_title_camera_info">Camera info</string>
     <string name="setting_title_milestones">Milestones</string>
-    <string name="setting_title_link_raw_jpeg">Link RAW + JPEG</string>
-    <string name="setting_title_format_filter">Format filter</string>
+    <string name="setting_title_swipe_both_files">Swipe both files</string>
+    <string name="setting_title_show_formats">Show</string>
     <string name="setting_title_swipe_right">Swipe right</string>
     <string name="setting_title_swipe_left">Swipe left</string>
     <string name="setting_title_left_folder">Left swipe folder</string>
@@ -291,8 +292,8 @@
     <string name="chip_by_filename">By filename</string>
     <string name="chip_shuffle">Shuffle</string>
     <string name="chip_by_orientation">By orientation</string>
-    <string name="chip_pairs_merged">Pairs merged</string>
-    <string name="chip_both">Both</string>
+    <string name="chip_one_card">One card</string>
+    <string name="chip_both">Both files</string>
     <string name="chip_raw_only">RAW only</string>
     <string name="chip_jpeg_only">JPEG only</string>
     <string name="chip_copy">Copy</string>

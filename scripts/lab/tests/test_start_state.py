@@ -77,7 +77,7 @@ class TestClassify(unittest.TestCase):
     def test_a_dialog_window_alone_is_never_ready(self) -> None:
         for app, product, text in (
             (TOK, "phototok", "Show new"),
-            (TOK, "phototok", "Link both"),
+            (TOK, "phototok", "Swipe both"),
             (AD, "android-desktop", "Uncompleted deletions"),
         ):
             self.assertEqual(ss.classify_start_screen(dialog(app, text), product, app), ss.NEEDS_FLOW, text)
