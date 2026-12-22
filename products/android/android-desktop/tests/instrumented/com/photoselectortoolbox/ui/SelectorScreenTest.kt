@@ -952,12 +952,13 @@ class SelectorScreenTest {
         composeRule.waitUntil(timeoutMillis = 5000) { positionCounterShows("2 / 2") }
     }
 
+    @ExpandedWindow
     @Test
     fun sortOrder_keyS_opensTheMenu_andPickingChangesTheOrder() {
         runBlocking { settingsRepository.setSelectorSortOrder(SelectorSortOrder.NEWEST_FIRST) }
         loadTwoImagesNewestFirst()
-        // CI's phone-class emulator runs the compact layout, which has no selector key handler.
-        if (isCompactLayout()) return
+        // The compact layout has no selector key handler; WindowGeometryRule makes the window expanded.
+        requireExpandedLayout()
         composeRule.waitUntil(timeoutMillis = 15000) { positionCounterShows("1 / 2") }
 
         // One real `S` through the window: it opens the menu and does not re-order anything.
