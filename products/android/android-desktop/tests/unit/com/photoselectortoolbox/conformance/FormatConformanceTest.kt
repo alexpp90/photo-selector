@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.DocumentsContract
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -19,6 +21,7 @@ import com.photoselectortoolbox.domain.format.ImageFormats
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -168,6 +171,32 @@ class FormatConformanceTest {
         assertTrue(error?.message.orEmpty(), error?.message.orEmpty().contains("Call thread: "))
     }
 
+    /**
+     * The cause of the hang, reproduced on purpose: Coil's interceptor on the paused main looper
+     * never finishes a decode while the test thread waits. The display check's own request does
+     * not depend on Coil's default (see [displayRequest]).
+     */
+    @Test
+    fun `a decode resumed on the paused main looper hangs, and the display request never uses it`() {
+        val sample = Uri.fromFile(File(FormatManifest.repoRoot, "testdata/formats/bitmaps/sample.jpg")).toString()
+        val loader = PhotoImageLoader.build(context)
+        val mainLooper = Handler(Looper.getMainLooper()).asCoroutineDispatcher().immediate
+        val onMainLooper = displayRequest(sample).newBuilder().interceptorDispatcher(mainLooper).build()
+        val error = try {
+            BoundedCall.run("display of jpeg-sample", timeoutMs = 2_000) { loader.execute(onMainLooper) }
+            null
+        } catch (e: AssertionError) {
+            e
+        }
+        assertTrue("the main-looper decode was expected to hang", error?.message.orEmpty().contains("did not finish"))
+
+        assertEquals(Dispatchers.IO, displayRequest(sample).interceptorDispatcher)
+        val result = BoundedCall.run("display of jpeg-sample", BoundedCall.DISPLAY_TIMEOUT_MS) {
+            loader.execute(displayRequest(sample))
+        }
+        assertTrue("decoded: $result", result is SuccessResult)
+    }
+
     // ── b./c. Samples ─────────────────────────────────────────────────────
 
     @Test
@@ -180,6 +209,18 @@ class FormatConformanceTest {
         FormatManifest.requireCorpus()
         run(FormatManifest.corpusSamples)
     }
+
+    /**
+     * The display check's request for [uri]. Its interceptor dispatcher is pinned: Coil's default is
+     * `Dispatchers.Main.immediate` as it was when Coil was first touched in the Robolectric sandbox.
+     * When an earlier test class did that on the real main looper, every decode here resumes on that
+     * looper, which is paused while this thread waits, and each sample runs into its bound.
+     */
+    private fun displayRequest(uri: String): ImageRequest = ImageRequest.Builder(context)
+        .data(uri)
+        .size(1024)
+        .interceptorDispatcher(Dispatchers.IO)
+        .build()
 
     private fun link(target: File, name: String, dir: File): File {
         val f = File(dir, name)
@@ -238,7 +279,7 @@ class FormatConformanceTest {
                     // Off the Robolectric main thread and bounded: a hung decode fails naming the
                     // sample instead of holding the whole unit run (backlog 2026-11-11).
                     val result = BoundedCall.run("display of ${s.id}", BoundedCall.DISPLAY_TIMEOUT_MS) {
-                        loader.execute(ImageRequest.Builder(context).data(targetFile.uri).size(1024).build())
+                        loader.execute(displayRequest(targetFile.uri))
                     }
                     val bmp = ((result as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
                     when {
