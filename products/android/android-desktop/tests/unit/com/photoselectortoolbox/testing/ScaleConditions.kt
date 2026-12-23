@@ -102,4 +102,35 @@ object ScaleConditions {
         )
         return ratios.last()
     }
+
+    /**
+     * The growth check for work that can be counted: [count] returns the elements read for a folder
+     * of n photos ([CountingList]), and the reads at `factor × baseN` may be at most [maxRatio]
+     * times those at [baseN]. Prefer it to [assertGrowth] for a pure function of a list: a count is
+     * the same on every machine, while a linear pass was timed at x9.2 in three attempts out of
+     * three (CI, 2026-12-23), probably because only the small folder fits the processor cache.
+     */
+    fun assertReadGrowth(what: String, count: (Int) -> Long) {
+        val small = count(baseN)
+        val large = count(baseN * growthFactor)
+        assertTrue("$what reads no photo: the check would prove nothing", small > 0)
+        val ratio = large.toDouble() / small
+        println("Read growth [$what]: N=$baseN $small reads, ${growthFactor}N $large reads, ratio %.2f".format(java.util.Locale.ROOT, ratio))
+        assertTrue(
+            "$what grows faster than linear: reads(${growthFactor}N)/reads(N) = $large/$small = $ratio > $maxRatio " +
+                "(N = $baseN, testdata/conditions/conditions.json)",
+            ratio <= maxRatio,
+        )
+    }
+
+    /** A read-only view of [items] that counts every element read from it, by index or by iteration. */
+    class CountingList<T>(private val items: List<T>) : AbstractList<T>() {
+        var reads = 0L
+            private set
+        override val size: Int get() = items.size
+        override fun get(index: Int): T {
+            reads++
+            return items[index]
+        }
+    }
 }
