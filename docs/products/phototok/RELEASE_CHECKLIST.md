@@ -147,7 +147,7 @@ Privat
 
 ## 6. Store Graphics & Screenshots
 
-- [ ] **App icon:** 512 × 512 px, 32-bit PNG.
+- [x] **App icon:** 512 × 512 px, 32-bit PNG (`assets/brand/jackpix/jackpix-play-512.png`).
 - [ ] **Feature graphic:** 1024 × 500 px, JPEG or 24-bit PNG (no alpha).
 - [ ] **Phone screenshots:** 2–8, PNG/JPEG, sides between 320 and 3840 px, the long side **at most twice** the short side. Full-screen 1080 × 2400 device captures (20:9) exceed 2:1 — crop or render to 1080 × 1920 (9:16). At least 4 screenshots of ≥ 1080 px are needed to be eligible for featuring.
 - [ ] Screenshots show the **current** UI of the release build (no removed features such as a cloud source), contain **no people** (sample photos included), and avoid neon cyan/magenta styling or music-note iconography.

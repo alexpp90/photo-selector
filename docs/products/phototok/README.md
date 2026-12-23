@@ -22,14 +22,14 @@ Formerly Photo-Tok.
 | 1. Start Screen & Pro Mode | 2. Viewer & Swipe Hints |
 | :---: | :---: |
 | <img src="../../../assets/phototok_01_landing.png" alt="Jackpix Landing Screen" width="320" style="border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);" /> | <img src="../../../assets/phototok_02_viewer.png" alt="Jackpix Culling Viewer" width="320" style="border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);" /> |
-| *Phone photos, SD card / USB and folder or cloud sources, the photo fan, and the Pro mode switch. Captured 2026-11-04, when the first card still read "Camera"; it reads "Phone photos" now.* | *Full-screen photo, the idle swipe hints (★ right, delete left), the page counter and the icon-only bar.* |
+| *The three sources, each with a small glyph for what swipe right does there (★ or copy to the phone), and the Pro mode switch.* | *Full-screen photo, the idle swipe hints (★ right, delete left), Surprise me in the top bar, the page counter and the icon-only bar.* |
 
 | 3. Controls Guide | 4. Settings (Pro mode) |
 | :---: | :---: |
 | <img src="../../../assets/phototok_03_tutorial.png" alt="Jackpix Coach Mark Tutorial" width="320" style="border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);" /> | <img src="../../../assets/phototok_04_settings.png" alt="Jackpix Settings Sheet" width="320" style="border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.3);" /> |
-| *Each control and swipe named in one or two words, with leader lines to the real buttons.* | *Confirm delete, camera info, RAW + JPEG linking, format filter and the swipe actions.* |
+| *The first-run guide: the swipes and Help, each named in one or two words. Help itself names every button.* | *Confirm delete, camera info, which file of a RAW + JPEG shot to show, and the swipe actions.* |
 
-Captured on a Pixel 4a (en, font scale 1.0) with the lab's synthetic trip roll (`scripts/lab/lab.py usability-capture`).
+Captured on a Pixel 4a (Android 13, English, font scale 1.0) on 2026-12-23 from a release-like build of the current code. The photos are public-domain (CC0) samples from [raw.pixls.us](https://raw.pixls.us/), cropped to portrait.
 
 ---
 
