@@ -107,7 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             Task { @MainActor in
                 let passed = await runner.run()
                 HermeticLabSession.current?.cleanup()
-                NSApp.terminate(passed ? 0 : 1)
+                // `NSApp.terminate(_:)` takes a sender, not a status, and ends the process with 0:
+                // the verdict must go out through `exit` itself.
                 exit(passed ? 0 : 1)
             }
         } else if let controlDir = launchOptions.liveControlDir {
@@ -135,7 +136,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     artifactsDir: artifactsDir
                 )
                 HermeticLabSession.current?.cleanup()
-                NSApp.terminate(nil)
                 exit(code)
             }
         } else if let screenshotURL = launchOptions.screenshotURL {

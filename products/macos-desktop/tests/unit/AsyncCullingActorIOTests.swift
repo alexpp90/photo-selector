@@ -73,6 +73,47 @@ struct AsyncCullingActorIOTests {
         #expect(await actor.hasCompletedRecord(for: jobs[5].id))
     }
 
+    @Test("Undo of a job the actor already forgot still restores the files from the caller's record")
+    func undoOfForgottenJobStillRestores() async throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let actor = AsyncCullingActor(retainedJobLimit: 2)
+        var records: [CullingExecutionRecord] = []
+        for i in 0..<5 {
+            let photo = root.appendingPathComponent("IMG_\(i).JPG")
+            try "PIXELS".write(to: photo, atomically: true, encoding: .utf8)
+            let job = CullingJob(photoID: UUID(), actionType: .move, primaryURL: photo, rootURL: root)
+            let record = try #require(try await actor.enqueue(job))
+            records.append(record)
+        }
+        // The oldest job is beyond the retention limit: the actor no longer holds its record.
+        #expect(await actor.hasCompletedRecord(for: records[0].jobID) == false)
+
+        let restored = try await actor.cancelOrUndo(jobID: records[0].jobID, fallbackRecord: records[0])
+
+        // Old code: the forgotten job counted as "cancelled before it ran" and returned [] silently.
+        #expect(restored.count == 1)
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("IMG_0.JPG").path))
+    }
+
+    @Test("Undo of a move whose files are gone is reported, and the job is not offered again")
+    func undoOfDeletedFilesFails() async throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let actor = AsyncCullingActor()
+        let photo = root.appendingPathComponent("IMG_1.JPG")
+        try "PIXELS".write(to: photo, atomically: true, encoding: .utf8)
+        let job = CullingJob(photoID: UUID(), actionType: .move, primaryURL: photo, rootURL: root)
+        let record = try #require(try await actor.enqueue(job))
+        for url in record.affectedURLs { try FileManager.default.removeItem(at: url) }
+
+        // Old code returned [] and the workspace said "undone".
+        await #expect(throws: FileCullingError.self) {
+            _ = try await actor.cancelOrUndo(jobID: record.jobID, fallbackRecord: record)
+        }
+        #expect(await actor.hasCompletedRecord(for: record.jobID) == false)
+    }
+
     @Test("Cancelling a job that never arrives does not grow the bookkeeping without bound")
     func cancelledIDsAreBounded() async {
         let actor = AsyncCullingActor(retainedJobLimit: 4)

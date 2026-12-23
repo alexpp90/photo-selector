@@ -41,6 +41,9 @@ public extension DirectoryScanning {
 /// lazily by the workspace after the first photographs are on screen. The previous design
 /// listed the parent directory once *per file* (O(N²) syscalls), which made large SD cards
 /// take tens of seconds before the first image appeared.
+///
+/// `@unchecked Sendable`: every stored property is an immutable `let` (`FileManager`, `UserDefaults`
+/// and a `Duration`); the walk itself keeps its state in local variables of one task.
 public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
 
     public static let shared = DirectoryScanner()
@@ -62,10 +65,18 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
 
     private let fileManager: FileManager
     private let userDefaults: UserDefaults
+    /// How long the full listing of the first folder may take before the first photo is taken from
+    /// a streaming enumeration instead (see `EarlyFirstPhoto`).
+    private let earlyFirstDelay: Duration
 
-    public init(fileManager: FileManager = .default, userDefaults: UserDefaults = .standard) {
+    public init(
+        fileManager: FileManager = .default,
+        userDefaults: UserDefaults = .standard,
+        earlyFirstDelay: Duration = .milliseconds(50)
+    ) {
         self.fileManager = fileManager
         self.userDefaults = userDefaults
+        self.earlyFirstDelay = earlyFirstDelay
     }
 
     /// Effective excluded folder names: built-ins plus the user's custom destination folder.
@@ -136,7 +147,24 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
     ) -> AsyncStream<[PhotoItem]> {
         let excluded = excludedFolderNames()
         let excludedPaths = excludedFolderPaths(inside: directoryURL)
+        let early = EarlyFirstPhoto()
+        let earlyDelay = earlyFirstDelay
         return AsyncStream { continuation in
+            // A folder whose full listing is slow (tens of thousands of files, a network volume)
+            // must not hold the first photo back: when the listing has not delivered anything after
+            // `earlyFirstDelay`, one photo comes from a streaming enumeration instead. A listing
+            // that finishes sooner (every normal folder) closes this path before it starts, so the
+            // natural order of the first batch is untouched.
+            let earlyTask = Task.detached(priority: .userInitiated) { [self, early, excluded, excludedPaths] in
+                try? await Task.sleep(for: earlyDelay)
+                if Task.isCancelled || early.isClosed { return }
+                let root = directoryURL.standardizedFileURL.resolvingSymlinksInPath()
+                guard let found = Self.quickFirstPhoto(
+                    root: root, recursive: recursive, excludedNames: excluded,
+                    excludedPaths: excludedPaths, fileManager: self.fileManager
+                ) else { return }
+                _ = early.emit(key: found.key) { continuation.yield([found.item]) }
+            }
             let task = Task.detached(priority: .userInitiated) { [self, excluded, excludedPaths] in
                 var batcher = ScanBatcher(firstBatchSize: firstBatchSize, batchSize: batchSize)
                 let root = directoryURL.standardizedFileURL.resolvingSymlinksInPath()
@@ -148,7 +176,13 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
                     if Task.isCancelled { break }
 
                     let listing = Self.list(directory: directory, fileManager: self.fileManager)
-                    let primaries = Self.groupPrimaryPhotos(in: listing.files)
+                    // From here on the early path may not emit; it tells which photo it did emit.
+                    let earlyKey = early.close()
+                    var primaries = Self.groupPrimaryPhotos(in: listing.files)
+                    if let earlyKey {
+                        let directoryPath = directory.path
+                        primaries.removeAll { "\(directoryPath)|\(Self.lowerStem(of: $0))" == earlyKey }
+                    }
 
                     for primary in primaries {
                         if Task.isCancelled { break }
@@ -178,8 +212,81 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
 
             continuation.onTermination = { @Sendable _ in
                 task.cancel()
+                earlyTask.cancel()
             }
         }
+    }
+
+    /// The first photo of the first folder that has one, found by streaming the directory instead of
+    /// listing it whole: the time does not grow with the folder. Only a photo that is certainly the
+    /// primary of its group is taken (no derivative, no sibling of the same stem that outranks it),
+    /// so the full pass, which skips that group, never shows the same photograph twice.
+    static func quickFirstPhoto(
+        root: URL,
+        recursive: Bool,
+        excludedNames: Set<String>,
+        excludedPaths: Set<String>,
+        fileManager: FileManager,
+        maxCandidates: Int = 200
+    ) -> (item: PhotoItem, key: String)? {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .contentModificationDateKey]
+        var pending: [URL] = [root]
+        var tried = 0
+        while let directory = pending.popLast() {
+            if Task.isCancelled { return nil }
+            guard let entries = fileManager.enumerator(
+                at: directory,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants, .skipsPackageDescendants]
+            ) else { continue }
+            var subdirectories: [URL] = []
+            while let entry = entries.nextObject() as? URL {
+                if Task.isCancelled { return nil }
+                guard let values = try? entry.resourceValues(forKeys: Set(keys)) else { continue }
+                if values.isDirectory == true {
+                    subdirectories.append(entry)
+                    continue
+                }
+                guard values.isRegularFile == true, isImage(entry) else { continue }
+                let stem = lowerStem(of: entry)
+                if editBaseStem(of: stem) != nil { continue }
+                tried += 1
+                if tried > maxCandidates { return nil }
+                if hasOutrankingSibling(entry, in: directory, fileManager: fileManager) { continue }
+                let item = PhotoItem(url: entry, status: .candidate, modificationDate: values.contentModificationDate)
+                return (item, "\(directory.path)|\(stem)")
+            }
+            if recursive {
+                let walkable = subdirectories
+                    .filter { !isExcludedSubdirectory($0, excludedNames: excludedNames, excludedPaths: excludedPaths, fileManager: fileManager) }
+                    .sorted { naturalOrder($0.lastPathComponent, $1.lastPathComponent) }
+                pending.append(contentsOf: walkable.reversed())
+            }
+        }
+        return nil
+    }
+
+    /// True when another photo of the same stem would be the group's primary instead of `candidate`
+    /// (a RAW beside a JPEG, or the same rank with a smaller file name). Probes the known
+    /// extensions by name, so the cost does not depend on the folder size.
+    static func hasOutrankingSibling(_ candidate: URL, in directory: URL, fileManager: FileManager) -> Bool {
+        let stem = candidate.deletingPathExtension().lastPathComponent
+        let groupKey = stem.lowercased()
+        let candidateName = candidate.lastPathComponent
+        let candidateRank = primaryRank(candidate, groupKey: groupKey)
+        for format in SupportedFormats.all {
+            for ext in format.extensions {
+                for variant in [ext, ext.uppercased()] {
+                    let name = "\(stem).\(variant)"
+                    if name.lowercased() == candidateName.lowercased() { continue }
+                    let sibling = directory.appendingPathComponent(name)
+                    guard fileManager.fileExists(atPath: sibling.path) else { continue }
+                    let rank = primaryRank(sibling, groupKey: groupKey)
+                    if rank < candidateRank || (rank == candidateRank && name < candidateName) { return true }
+                }
+            }
+        }
+        return false
     }
 
     /// Asynchronously scans the directory and returns all photo candidates,
@@ -349,5 +456,36 @@ public struct ScanBatcher: Sendable {
         buffer.removeAll(keepingCapacity: true)
         currentLimit = min(batchSize, currentLimit * 4)
         return out
+    }
+}
+
+/// Hand-over between the full listing and the early first photo of `DirectoryScanner.scanStream`.
+/// The early path may emit only while the full pass has not started emitting; once the full pass
+/// has listed its first folder it closes this object and learns which photo was already emitted
+/// (`"<folder path>|<lower-cased stem>"`) so that photo's group is skipped.
+final class EarlyFirstPhoto: @unchecked Sendable {  // every field is read and written under `lock`
+    private let lock = NSLock()
+    private var closed = false
+    private var emittedKey: String?
+
+    var isClosed: Bool { lock.withLock { closed } }
+
+    /// Runs `body` (the stream yield) and records `key`, unless the full pass already closed this.
+    func emit(key: String, yielding body: () -> Void) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !closed else { return false }
+        emittedKey = key
+        body()
+        return true
+    }
+
+    /// The full pass has its first listing: no early photo can follow. Returns the key of the one
+    /// that was emitted before, if any.
+    func close() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
+        return emittedKey
     }
 }

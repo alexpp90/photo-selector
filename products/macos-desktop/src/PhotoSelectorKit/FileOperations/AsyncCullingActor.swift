@@ -204,10 +204,12 @@ public actor AsyncCullingActor {
             return []
         }
 
-        // If job was cancelled before execution completed, undo is a clean no-op
-        if cancelledJobIDs.contains(record.jobID) && !executedJobIDs.contains(record.jobID) {
-            return []
-        }
+        // A record that names files proves the job ran on disk. The actor forgets the IDs of old
+        // jobs (`retainedJobLimit`), so "not in `executedJobIDs`" must never turn such an undo into a
+        // silent no-op: the caller's record is the truth (an undo never fails silently). A job that
+        // was cancelled before it ran has no files and left through the guard above.
+        executedJobIDs.insert(record.jobID)
+        track(record.jobID)
 
         var restoredURLs: [URL] = []
         let originalDir = record.originalPrimaryURL.deletingLastPathComponent()
@@ -240,11 +242,18 @@ public actor AsyncCullingActor {
                     toRestore.append(item)
                 }
             }
-            restoredURLs = try restoreBundleToOriginalDirectory(
-                items: toRestore,
-                originalDir: originalDir,
-                primaryStem: primaryStem
-            )
+            do {
+                restoredURLs = try restoreBundleToOriginalDirectory(
+                    items: toRestore,
+                    originalDir: originalDir,
+                    primaryStem: primaryStem
+                )
+            } catch let error as FileCullingError {
+                // The files are gone for good: keeping the record would offer the same undo again
+                // and block the earlier ones.
+                if case .fileNotFound = error { forget(record.jobID) }
+                throw error
+            }
             for item in stillHome where fileManager.fileExists(atPath: item.sourceURL.path) {
                 try fileManager.removeItem(at: item.sourceURL)
             }
@@ -314,6 +323,8 @@ public actor AsyncCullingActor {
                         previousStatus: record.previousStatus,
                         timestamp: record.timestamp
                     )
+                } else {
+                    forget(record.jobID)
                 }
                 throw error
             }
@@ -434,6 +445,7 @@ public actor AsyncCullingActor {
     ) throws -> [URL] {
         var validItems: [(sourceURL: URL, unsuffixedName: String, unsuffixedDest: URL)] = []
         var hasCollision = false
+        var firstMissing: URL?
 
         for item in items {
             let unsuffixedDest = originalDir.appendingPathComponent(item.unsuffixedName)
@@ -448,6 +460,7 @@ public actor AsyncCullingActor {
             }
 
             guard fileManager.fileExists(atPath: item.sourceURL.path) else {
+                if firstMissing == nil { firstMissing = item.sourceURL }
                 continue
             }
 
@@ -458,6 +471,9 @@ public actor AsyncCullingActor {
         }
 
         guard !validItems.isEmpty else {
+            // Nothing left to bring back (the moved file was deleted, the Trash was emptied): the
+            // caller must not report "undone" and list a photo that has no file.
+            if let firstMissing { throw FileCullingError.fileNotFound(firstMissing) }
             return []
         }
 
@@ -497,7 +513,7 @@ public actor AsyncCullingActor {
 
         var restoredURLs: [URL] = []
         for entry in resolvedDestinations {
-            try fileManager.moveItem(at: entry.sourceURL, to: entry.destinationURL)
+            try cullingManager.moveVerified(at: entry.sourceURL, to: entry.destinationURL)
             restoredURLs.append(entry.destinationURL)
         }
         return restoredURLs

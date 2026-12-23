@@ -122,6 +122,72 @@ struct DuplicateFinderViewModelTests {
         #expect(viewModel.markedForTrashCount == 2)
     }
 
+    @Test("REQ-MAC-DUPE.01: Keep Highest Score decodes unscored files off the main actor, with the scanning view and a cancel path")
+    @MainActor
+    func keepHighestScoreDecodesOffMain() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DupScore_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var entries: [DuplicateFileEntry] = []
+        for i in 0..<3 {
+            let url = dir.appendingPathComponent("S\(i).jpg")
+            try #require(SyntheticImageFactory.createJPEGDataWithMetadata(width: 3000, height: 3000)).write(to: url)
+            entries.append(DuplicateFileEntry(url: url, fileSize: 100, captureDate: nil))
+        }
+        let group = DuplicateGroupModel(hash: "unscored", fileSize: 100, formattedFileSize: "100 B", entries: entries)
+        let viewModel = DuplicateFinderViewModel()
+        viewModel.setDuplicateGroupsForTesting([group])
+
+        let pass = Task { @MainActor in await viewModel.keepHighestScore() }
+        // The main actor stays free while the files decode: the scanning view is observable.
+        // Old code decoded inline on the main actor and never showed it.
+        var sawScanning = false
+        for _ in 0..<500 {
+            if case .scanning = viewModel.scanState { sawScanning = true; break }
+            if viewModel.scanState == .completed, viewModel.markedForTrashCount > 0 { break }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await pass.value
+        #expect(sawScanning, "the scoring pass shows its progress and does not block the main actor")
+        #expect(viewModel.scanState == .completed)
+        #expect(viewModel.markedForTrashCount == 2)
+    }
+
+    @Test("REQ-MAC-DUPE.01: cancelling Keep Highest Score marks nothing and keeps the groups")
+    @MainActor
+    func keepHighestScoreCanBeCancelled() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DupScoreCancel_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var entries: [DuplicateFileEntry] = []
+        for i in 0..<6 {
+            let url = dir.appendingPathComponent("C\(i).jpg")
+            try #require(SyntheticImageFactory.createJPEGDataWithMetadata(width: 3000, height: 3000)).write(to: url)
+            entries.append(DuplicateFileEntry(url: url, fileSize: 100, captureDate: nil))
+        }
+        let viewModel = DuplicateFinderViewModel()
+        viewModel.setDuplicateGroupsForTesting([
+            DuplicateGroupModel(hash: "cancel", fileSize: 100, formattedFileSize: "100 B", entries: entries)
+        ])
+
+        let pass = Task { @MainActor in await viewModel.keepHighestScore() }
+        for _ in 0..<500 {
+            if case .scanning = viewModel.scanState { break }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        if case .scanning = viewModel.scanState {
+            viewModel.cancelScan()
+            await pass.value
+            #expect(viewModel.scanState == .completed, "the groups stay on screen")
+            #expect(viewModel.markedForTrashCount == 0, "a cancelled pass marks nothing")
+            #expect(viewModel.duplicateGroups.count == 1)
+        } else {
+            await pass.value  // the pass finished before it could be cancelled: nothing to assert
+        }
+    }
+
     @Test("Companion-safe trashing: deletes duplicate and companion files, preserving kept file")
     @MainActor
     func testCompanionSafeTrashing() throws {

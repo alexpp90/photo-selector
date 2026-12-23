@@ -51,6 +51,14 @@ private final class RollbackFailingFileManager: FileManager, @unchecked Sendable
     }
 }
 
+/// A FileManager whose copy comes out short, like a card pulled or a share that dropped half-way.
+private final class ShortCopyFileManager: FileManager, @unchecked Sendable {
+    override func copyItem(at srcURL: URL, to dstURL: URL) throws {
+        let data = try Data(contentsOf: srcURL)
+        try data.prefix(data.count / 2).write(to: dstURL)
+    }
+}
+
 private func makeActor(stuck names: Set<String>) -> AsyncCullingActor {
     let fm = CopyThenFailMoveFileManager(stuckNames: names)
     return AsyncCullingActor(cullingManager: FileCullingManager(fileManager: fm), fileManager: fm)
@@ -235,5 +243,41 @@ struct PartialMoveUndoTests {
         }
         #expect(try names(in: root) == ["IMG_7.CR3", "IMG_7.JPG", "Selection"])
         #expect(await actor.completedRecord(for: job.id) == nil)
+    }
+    @Test("REQ-MAC-CULL.03: a cross-volume move whose copy is short keeps the original and removes the short copy")
+    func shortCrossVolumeCopyKeepsTheSource() throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photo = root.appendingPathComponent("IMG_9.JPG")
+        try "PIXELS-PIXELS-PIXELS".write(to: photo, atomically: true, encoding: .utf8)
+        let manager = FileCullingManager(fileManager: ShortCopyFileManager(), sameVolumeProbe: { _, _ in false })
+
+        var failed = false
+        do {
+            _ = try manager.moveToSelection(photoURL: photo, rootURL: root)
+        } catch {
+            failed = true
+        }
+
+        // Old code: `moveItem` copied and unlinked in one call and nothing compared the sizes.
+        #expect(failed, "the move must report that the copy is incomplete")
+        #expect(try String(contentsOf: photo, encoding: .utf8) == "PIXELS-PIXELS-PIXELS", "the original is untouched")
+        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/IMG_9.JPG").path),
+                "the short copy is deleted again")
+    }
+
+    @Test("REQ-MAC-CULL.03: a verified cross-volume copy then removes the original")
+    func verifiedCrossVolumeCopyRemovesTheSource() throws {
+        let root = try createTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photo = root.appendingPathComponent("IMG_8.JPG")
+        try "PIXELS".write(to: photo, atomically: true, encoding: .utf8)
+        let manager = FileCullingManager(sameVolumeProbe: { _, _ in false })
+
+        let moved = try manager.moveToSelection(photoURL: photo, rootURL: root)
+
+        #expect(moved.map(\.lastPathComponent) == ["IMG_8.JPG"])
+        #expect(!FileManager.default.fileExists(atPath: photo.path))
+        #expect(try String(contentsOf: root.appendingPathComponent("Selection/IMG_8.JPG"), encoding: .utf8) == "PIXELS")
     }
 }
