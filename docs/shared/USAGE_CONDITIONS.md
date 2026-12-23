@@ -34,7 +34,9 @@ The single source of truth is the machine-readable
    exceeds `growth_check.max_ratio` (8): linear work gives about 4, quadratic about 16. A test may
    re-measure after a failed ratio, adding runs to both sizes; it never accepts the ratio of a
    single attempt, because a noisy N run lowers it (a quadratic merge once passed at 6.79 after
-   15.1 and 16.6). Assert the result at that size too: chunked or batched paths run only above
+   15.1 and 16.6). Time both sizes over equally long windows: one timing at N is the mean of four
+   actions, because on a loaded machine a short window is often undisturbed and a long one hardly
+   ever, and linear work then measured 8.24. Assert the result at that size too: chunked or batched paths run only above
    their chunk size, and two Jackpix defects showed only at 10,000 photos. Machines differ; ratios on one machine do not.
    Absolute budgets (time to first photo, main-thread time per navigation) are measured on the
    reference devices in the release run.
