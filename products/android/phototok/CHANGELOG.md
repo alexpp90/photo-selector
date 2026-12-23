@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Done with this card** waits for copies that are still running. Before, it could delete a photo whose copy was not finished, and said "Safe to unplug" too early. The sheet now shows a progress bar until the copies are written.
 - A move to another drive, or onto a name that is already taken, removes the original only once the copy is safely written. If that fails, the original stays and Jackpix says so.
 - A RAW + JPEG shot stays one card in large folders. Before, its RAW could show up again as a card of its own.
+- A swipe up or down no longer snaps back to the photo you just left. This happened now and then in large folders.
 - The photo on screen stays the same when a large folder finishes loading and when you turn the phone.
 - A photo you deleted or moved while a folder was still being read no longer comes back.
 - Share and Open with work in the Favourites and Selection view. Before, they closed the menu and did nothing.

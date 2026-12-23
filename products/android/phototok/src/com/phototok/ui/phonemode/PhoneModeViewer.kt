@@ -301,7 +301,9 @@ fun PhoneModeViewer(
     // adjacent step is animated and reads as the swipe the user just made; larger
     // jumps (position restore, index shifts after a delete) and list-only changes (Revert
     // re-inserting the photo under the pager) snap. It waits one frame so the URI-keyed pager
-    // has applied its key-follow before currentPage is compared with the ViewModel's index.
+    // has applied its key-follow before currentPage is compared with the ViewModel's index. A list
+    // replaced while a swipe is still gliding (a neighbour's camera data) must not take the swipe
+    // back: the ViewModel learns the new page when it settles.
     var lastSyncedIndex by remember { mutableIntStateOf(currentIndex) }
     LaunchedEffect(currentIndex, images) {
         val indexChanged = currentIndex != lastSyncedIndex
@@ -311,7 +313,7 @@ fun PhoneModeViewer(
         if (page != currentIndex && currentIndex in images.indices) {
             if (indexChanged && abs(currentIndex - page) == 1) {
                 pagerState.animateScrollToPage(currentIndex)
-            } else {
+            } else if (indexChanged || !pagerState.isScrollInProgress) {
                 pagerState.scrollToPage(currentIndex)
             }
         }
