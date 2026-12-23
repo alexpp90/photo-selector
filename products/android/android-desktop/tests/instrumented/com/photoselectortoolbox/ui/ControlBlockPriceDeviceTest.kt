@@ -100,7 +100,12 @@ class ControlBlockPriceDeviceTest {
         composeRule.waitForIdle()
     }
 
-    /** The price is never below the drawn block, and never stale by more than 8 dp. */
+    /**
+     * The price plus [ControlBlockFit.PixelSlack], which is what [ControlBlockFit.fit] asks a row to
+     * have, is never below the drawn block; the price is never stale by more than 8 dp. The slack is
+     * there for the text line, whose height is the font's own: at 2.4375x the counter draws 1 px over
+     * its price (Moto G77, 2026-12-23).
+     */
     private fun assertPriceMatchesMeasurement(
         marker: String,
         pricePx: (density: Float) -> Int,
@@ -115,8 +120,8 @@ class ControlBlockPriceDeviceTest {
         val price = pricePx(density)
         assertTrue(
             "$marker priced at $price px but measured $measuredPx px (density $density, scale $fontScale): " +
-                "a price below the measurement clips a control on a device",
-            price >= measuredPx,
+                "a price more than ${ControlBlockFit.PixelSlack} px below the measurement clips a control on a device",
+            price + ControlBlockFit.PixelSlack >= measuredPx,
         )
         assertTrue(
             "$marker priced at $price px but measured only $measuredPx px (density $density, " +

@@ -6,17 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Changed
-- Swipe left set to Copy or Move files into a folder named `Jackpix_LeftSwipe` instead of `PhotoTok_LeftSwipe`. An old folder stays where it is, and its photos are still not offered again.
+- Swipe left set to Copy or Move puts files into a folder named `Jackpix_LeftSwipe` instead of `PhotoTok_LeftSwipe`. An old folder stays where it is, and its photos are still not offered again.
+- Pro mode: the RAW + JPEG settings have clearer names. **Show** (One card, Both files, RAW only, JPEG only) replaces "Format filter", and **Swipe both files**, directly below it, replaces "Link RAW + JPEG". With One card a swipe always takes both files; before, a delete could leave the RAW behind.
+- Swiping is faster in very large folders. Before, each swipe took longer the more photos the folder had.
 
 ### Fixed
-- A swipe costs the same in a folder of any size. In very large folders each swipe did work that grew with the number of photos.
-- Share and Open with in the Selection viewer now share or open the photo on screen, from the long-press menu and from TalkBack actions; before, they closed the menu and did nothing.
-- Settings radio rows are 48 dp tall, upper-cased labels follow the language of the device, and the theme no longer crashes when its context is wrapped.
-- A move that has to copy the photo (to another volume, or onto a taken name) now makes sure the copy is written to the storage before the original is removed; if that fails the original stays and the move is reported as not done.
-- A photo you deleted or moved while a folder was still being read no longer comes back when the reading ends.
-- The delete confirmation deletes the photo it was opened for. A batch of photos arriving while the dialog was open could re-order the feed, so another photo than the one shown was deleted; now the dialog keeps its photo, and when that photo is gone nothing is deleted. The long-press menu keeps its photo the same way.
-- **Done with this card** no longer deletes photos whose copy is still running, and no longer says "Safe to unplug" too early. While a copy or move is still being written, the sheet shows a progress bar and **Keep all**, **Delete rejects** and **Delete all** wait; they come back by themselves.
+- The delete dialog deletes the photo it was opened for. While a folder was still being read, new photos could move the feed behind the open dialog, and a different photo was deleted. The long-press menu had the same problem.
+- **Done with this card** waits for copies that are still running. Before, it could delete a photo whose copy was not finished, and said "Safe to unplug" too early. The sheet now shows a progress bar until the copies are written.
+- A move to another drive, or onto a name that is already taken, removes the original only once the copy is safely written. If that fails, the original stays and Jackpix says so.
+- A RAW + JPEG shot stays one card in large folders. Before, its RAW could show up again as a card of its own.
+- A swipe up or down no longer snaps back to the photo you just left. This happened now and then in large folders.
+- The photo on screen stays the same when a large folder finishes loading and when you turn the phone.
+- A photo you deleted or moved while a folder was still being read no longer comes back.
+- Share and Open with work in the Favourites and Selection view. Before, they closed the menu and did nothing.
+- Settings: the choices are easier to tap, and headings in capitals follow the language of the phone.
 
 ## [0.7.1] - 2026-11-17
 
