@@ -22,7 +22,8 @@
   "growth_check": {
     "factor": 4,
     "max_ratio": 8.0,
-    "rule": "a scale test times the same operation at N and at factor*N (N = pr/factor) and fails when time(factor*N)/time(N) exceeds max_ratio: linear work gives about 4, quadratic about 16. Absolute milliseconds are never asserted in the PR gate."
+    "per_event_max_ratio": 2.0,
+    "rule": "a scale test times the same operation at N and at factor*N (N = pr/factor) and fails when time(factor*N)/time(N) exceeds max_ratio: linear work gives about 4, quadratic about 16. A test that times user events (a swipe, a key press) in a folder that stays the same fails above per_event_max_ratio instead: the cost of one event must not grow with the folder. Absolute milliseconds are never asserted in the PR gate."
   },
   "layouts": [
     {"id": "flat-camera-roll", "dirs": 1, "files_per_dir": "all", "source": "a phone camera roll: DCIM/Camera is one flat folder"},

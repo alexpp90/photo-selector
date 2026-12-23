@@ -11,6 +11,7 @@ import com.phototok.data.repository.SeenRepository
 import com.phototok.data.repository.SettingsRepository
 import com.phototok.data.repository.StatsRepository
 import com.phototok.domain.CompanionFiles
+import com.phototok.domain.CompanionIndex
 import com.phototok.domain.FeedOrderMode
 import com.phototok.domain.FeedSettle
 import com.phototok.domain.FileTypeFilter
@@ -111,6 +112,9 @@ internal class FeedDiscoveryHolder(
      */
     private val shotByUri = HashMap<String, ShotKey>()
     private val publishedShots = HashSet<ShotKey>()
+
+    /** See [companions]. */
+    private var companionIndex = CompanionIndex(emptyList())
 
     /** URIs whose dimensions have been read, so batch restarts do no double I/O. */
     private val dimensionsResolved = mutableSetOf<String>()
@@ -734,8 +738,14 @@ internal class FeedDiscoveryHolder(
      * e.g. IMG_001.JPG and IMG_001.ARW. Computed from the unfiltered list so it is
      * independent of the user's file-type filter selection.
      */
-    fun relatedImages(target: ImageItem): List<ImageItem> =
-        RelatedFiles.bundleOf(_uiState.value.allImages, target)
+    fun relatedImages(target: ImageItem): List<ImageItem> = companions().bundleOf(target)
+
+    /** The answers about the whole folder a swipe needs, kept until the unfiltered list is replaced. */
+    fun companions(): CompanionIndex {
+        val all = _uiState.value.allImages
+        if (companionIndex.images !== all) companionIndex = CompanionIndex(all)
+        return companionIndex
+    }
 
     /** The feed-visible part of [relatedImages] (no `.xmp` sidecars): favourites, seen and counts. */
     fun relatedFeedImages(target: ImageItem): List<ImageItem> =
@@ -959,12 +969,12 @@ internal class FeedDiscoveryHolder(
                 if (image.exifData == null) {
                     val cached = loadedExifCache[image.uri]
                     if (cached != null) {
-                        updateImageExif(image.uri, cached)
+                        updateImageExif(idx, image.uri, cached)
                     } else {
                         val exif = imageRepository.getExifData(Uri.parse(image.uri))
                         if (exif != null) {
                             loadedExifCache[image.uri] = exif
-                            updateImageExif(image.uri, exif)
+                            updateImageExif(idx, image.uri, exif)
                         }
                     }
                 }
@@ -972,11 +982,17 @@ internal class FeedDiscoveryHolder(
         }
     }
 
-    private fun updateImageExif(uri: String, exif: ExifData) {
+    /**
+     * Put [exif] on the photo [uri], which was at [indexWhenAsked] when the read started: the feed
+     * is only searched when it moved meanwhile. One photo changes, so the list is copied as a block.
+     */
+    private fun updateImageExif(indexWhenAsked: Int, uri: String, exif: ExifData) {
         _uiState.update { state ->
-            val updatedImages = state.images.map { img ->
-                if (img.uri == uri) img.copy(exifData = exif) else img
-            }
+            val index = indexWhenAsked.takeIf { state.images.getOrNull(it)?.uri == uri }
+                ?: state.images.indexOfFirst { it.uri == uri }
+            if (index < 0) return@update state
+            val updatedImages = ArrayList(state.images)
+            updatedImages[index] = updatedImages[index].copy(exifData = exif)
             state.copy(images = updatedImages)
         }
     }

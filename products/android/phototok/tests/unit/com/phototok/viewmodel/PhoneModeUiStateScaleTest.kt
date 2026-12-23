@@ -47,6 +47,16 @@ class PhoneModeUiStateScaleTest {
         assertTrue("took $elapsedMs ms", elapsedMs < 1_000)
     }
 
+    /** A swipe replaces `images` (EXIF, a filter, a deleted card); the marks must not depend on it. */
+    @Test
+    @Requirement("REQ-TOK-ARCH.07", "REQ-TOK-ARCH.24")
+    fun `the RAW+JPG pill set does not depend on the list a swipe replaces`() {
+        val state = card(ScaleConditions.photos("typical"))
+
+        assertEquals(state.images.map { it.uri }.toSet(), state.rawCompanionUris)
+        assertEquals(state.rawCompanionUris, state.copy(images = emptyList()).rawCompanionUris)
+    }
+
     /** A card as discovered: RAW+JPEG pairs, every tenth shot with an `.xmp` sidecar on both files. */
     private fun card(photos: Int): PhoneModeUiState {
         val all = (0 until photos).map { i ->

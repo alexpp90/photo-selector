@@ -212,12 +212,12 @@ val PhoneModeUiState.canRevert: Boolean
     get() = pendingDelete != null || undoStack.isNotEmpty()
 
 /**
- * Set of image URIs that have a RAW companion in [PhoneModeUiState.allImages] (`U-12`). Linear in
- * the folder size, but still a pass over every photo: the UI remembers it per pair of lists
- * rather than reading it on every recomposition.
+ * Set of image URIs that have a RAW companion in [PhoneModeUiState.allImages] (`U-12`). A pass over
+ * every photo: the UI remembers it per unfiltered list. It does not depend on
+ * [PhoneModeUiState.images], which every swipe replaces (the EXIF of a neighbour lands in it).
  */
 val PhoneModeUiState.rawCompanionUris: Set<String>
-    get() = RelatedFiles.rawCompanionUris(images, allImages)
+    get() = RelatedFiles.rawCompanionUris(allImages, allImages)
 
 /** Set of recent-path URIs whose removable volume is currently unmounted (`U-09`, `U-14a`). */
 val PhoneModeUiState.unmountedRecentUris: Set<String>

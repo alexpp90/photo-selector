@@ -37,6 +37,12 @@ class ContractShapeTest(unittest.TestCase):
             bad["growth_check"]["max_ratio"] = ratio
             self.assertTrue(any("max_ratio" in p for p in ccc.problems(bad)), ratio)
 
+    def test_per_event_ratio_must_separate_constant_from_linear(self):
+        for ratio in (None, "2", 1, 4, 8):
+            bad = copy.deepcopy(REAL)
+            bad["growth_check"]["per_event_max_ratio"] = ratio
+            self.assertTrue(any("per_event_max_ratio" in p for p in ccc.problems(bad)), ratio)
+
     def test_pr_size_must_split_by_factor(self):
         bad = copy.deepcopy(REAL)
         bad["folder_sizes"]["pr"]["photos"] = 10001
