@@ -50,7 +50,7 @@ Because Jackpix requests zero permissions, has no network access, and processes 
 - [ ] After the 14 days: **Dashboard → Apply for production**. The form asks how you found the testers, whether they used the app like real users would, what feedback came in and what you changed: keep notes during the test. Google can ask for a longer test when testers were barely active.
 - [ ] **Trader declaration (due 2027-02-01):** Play Console → *Account details → About you*. As a non-trader only the e-mail address and the country are shown.
 - [ ] **Android developer verification (regional enforcement since 2026-09-30, global in 2027):** in Play Console → Home, check that the package `com.phototok` is registered (Play accounts are registered automatically for Play distribution; the deadline for the first regions has passed, so check now).
-- [ ] **Off-Play APKs:** the GitHub Releases and Obtainium APKs are signed with the **upload key**, which is not the Play app-signing key. Register the upload-key certificate for `com.phototok` as an off-Play key in Play Console before the 2027 global rollout, or those APKs will not install on certified devices.
+- [ ] **Off-Play APKs:** the GitHub Releases and Obtainium APKs are signed with the **upload key**, which is not the Play app-signing key. Register the upload-key certificate for `com.phototok` as an off-Play key in Play Console before the 2027 global rollout, or certified devices will install those APKs only through the advanced flow or ADB.
 
 > Tester counts and the gate are Google policy and change — re-check
 > [App testing requirements for new personal developer accounts](https://support.google.com/googleplay/android-developer/answer/14151465)
@@ -79,10 +79,10 @@ Store text promises behaviour, so every line must be true for the build being re
 Jackpix turns sorting photos into a feed you flick through. Open the photos on your phone, an SD card or a USB card reader and swipe:
 
 • Swipe up or down to browse, newest first.
-• Swipe right to keep. A photo on your phone becomes a ★ favourite. A photo on an SD card or USB drive is copied to your phone.
-• Swipe left to delete. Undo brings photos back until you leave the folder.
+• Swipe right to keep. A photo on your phone becomes a favourite. A photo on an SD card or USB drive is copied to your phone.
+• Swipe left to delete. Undo brings back your latest deletes while you keep swiping in the same folder.
 
-Where deleted photos go: on Android 11 and later, photos on your phone go to the system Trash. Files on SD cards and USB drives are deleted permanently, and so are phone photos on Android 8 to 10. Jackpix asks before it deletes.
+Where deleted photos go: on Android 11 and later, photos on your phone go to the system Trash. Files on SD cards, USB drives and in cloud folders are deleted permanently, and so are phone photos on Android 8 to 10. Jackpix asks before it deletes.
 
 Features
 • Quick start: tap "Phone photos", allow access to the camera folder once, and swipe.
@@ -101,7 +101,7 @@ Pro mode, one switch
 Private by design
 • No permissions, no internet access, no account.
 • No ads, no analytics, no tracking. Jackpix never uploads your photos.
-• Free and open source (MIT). In English and German.
+• Open source (MIT). In English and German.
 ```
 
 ### German (Germany) — de-DE
@@ -116,10 +116,10 @@ Private by design
 Mit Jackpix sortierst du Fotos in einem Feed, durch den du wischst. Öffne die Fotos auf deinem Handy, einer SD-Karte oder einem USB-Kartenleser und wische:
 
 • Nach oben oder unten: blättern, neueste zuerst.
-• Nach rechts: behalten. Ein Foto auf dem Handy wird ★ Favorit. Ein Foto von SD-Karte oder USB-Laufwerk wird aufs Handy kopiert.
-• Nach links: löschen. „Rückgängig“ holt Fotos zurück, bis du den Ordner verlässt.
+• Nach rechts: behalten. Ein Foto auf dem Handy wird zum Favoriten. Ein Foto von SD-Karte oder USB-Laufwerk wird aufs Handy kopiert.
+• Nach links: löschen. „Rückgängig“ holt die zuletzt gelöschten Fotos zurück, solange du im selben Ordner weiterwischst.
 
-Wohin gelöschte Fotos kommen: Ab Android 11 landen Fotos auf dem Handy im System-Papierkorb. Dateien auf SD-Karten und USB-Laufwerken werden endgültig gelöscht, ebenso Handyfotos unter Android 8 bis 10. Jackpix fragt vor dem Löschen nach.
+Wohin gelöschte Fotos kommen: Ab Android 11 landen Fotos auf dem Handy im System-Papierkorb. Dateien auf SD-Karten, USB-Laufwerken und in Cloud-Ordnern werden endgültig gelöscht, ebenso Handyfotos unter Android 8 bis 10. Jackpix fragt vor dem Löschen nach.
 
 Funktionen
 • Schnell startklar: „Handyfotos“ antippen, einmal den Zugriff auf den Kamera-Ordner erlauben, loswischen.
@@ -138,7 +138,7 @@ Profi-Modus, ein Schalter
 Privat
 • Keine Berechtigungen, kein Internetzugriff, kein Konto.
 • Keine Werbung, keine Analyse, kein Tracking. Jackpix lädt deine Fotos nirgendwo hoch.
-• Kostenlos und Open Source (MIT). Auf Deutsch und Englisch.
+• Open Source (MIT). Auf Deutsch und Englisch.
 ```
 
 > The German text quotes the labels of `res/values-de/strings.xml` („Handyfotos“, „Rückgängig“, „Überrasch mich“, „Profi-Modus“). Keep it in step with that file.
