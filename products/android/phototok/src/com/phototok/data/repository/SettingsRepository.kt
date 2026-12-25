@@ -330,15 +330,20 @@ class SettingsRepository @Inject constructor(
         internal fun phoneSettingsOf(prefs: Preferences): PhoneSettings {
             val pro = proModeOf(prefs)
             val casual = ProModePolicy.casualSourceSettings(SourceKind.PHONE_LIBRARY)
+            val fileTypeFilter = if (pro) FileTypeFilter.fromKey(prefs[KEY_FILE_TYPE_FILTER]) else casual.fileTypeFilter
             return PhoneSettings(
                 collectionAction = if (pro) CollectionAction.fromKey(prefs[KEY_COLLECTION_ACTION]) else casual.collectionAction,
                 directDeleteConfirmEnabled = prefs[KEY_DIRECT_DELETE_CONFIRM] ?: true,
                 sortByOrientation = if (pro) prefs[KEY_SORT_BY_ORIENTATION] ?: false else casual.sortByOrientation,
                 randomizeOrder = if (pro) prefs[KEY_RANDOMIZE_ORDER] ?: false else casual.randomizeOrder,
-                fileTypeFilter = if (pro) FileTypeFilter.fromKey(prefs[KEY_FILE_TYPE_FILTER]) else casual.fileTypeFilter,
+                fileTypeFilter = fileTypeFilter,
                 leftSwipeAction = if (pro) SwipeAction.fromKey(prefs[KEY_LEFT_SWIPE_ACTION]) else casual.swipeLeftVerb,
                 showExifOverlay = ProModePolicy.effectiveShowExifOverlay(prefs[KEY_SHOW_EXIF_OVERLAY] ?: false, pro),
-                moveRelatedFiles = if (pro) prefs[KEY_MOVE_RELATED_FILES] ?: false else casual.moveRelatedFiles,
+                moveRelatedFiles = if (pro) {
+                    ProModePolicy.effectiveMoveRelatedFiles(prefs[KEY_MOVE_RELATED_FILES] ?: false, fileTypeFilter)
+                } else {
+                    casual.moveRelatedFiles
+                },
                 recentPathsEnabled = ProModePolicy.effectiveRecentPathsEnabled(
                     prefs[KEY_RECENT_PATHS_ENABLED] ?: true,
                     pro,
@@ -435,8 +440,11 @@ class SettingsRepository @Inject constructor(
 
     suspend fun setPersistedPendingDeleteUris(uris: Set<String>) {
         context.dataStore.edit { prefs ->
-            if (uris.isEmpty()) prefs.remove(KEY_PERSISTED_PENDING_DELETE_URIS)
-            else prefs[KEY_PERSISTED_PENDING_DELETE_URIS] = uris
+            if (uris.isEmpty()) {
+                prefs.remove(KEY_PERSISTED_PENDING_DELETE_URIS)
+            } else {
+                prefs[KEY_PERSISTED_PENDING_DELETE_URIS] = uris
+            }
         }
     }
 
@@ -694,8 +702,11 @@ class SettingsRepository @Inject constructor(
         var referencedAfter: Map<FolderAccessPurpose, Set<String>> = emptyMap()
         context.dataStore.edit { prefs ->
             previousUri = prefs[KEY_LAST_FOLDER_URI]
-            if (uri != null) prefs[KEY_LAST_FOLDER_URI] = uri
-            else prefs.remove(KEY_LAST_FOLDER_URI)
+            if (uri != null) {
+                prefs[KEY_LAST_FOLDER_URI] = uri
+            } else {
+                prefs.remove(KEY_LAST_FOLDER_URI)
+            }
             referencedAfter = referencedUrisByPurpose(prefs)
         }
         folderAccessManager.syncReferences(referencedAfter)
@@ -949,8 +960,11 @@ class SettingsRepository @Inject constructor(
         if (uris.isEmpty()) return
         context.dataStore.edit { prefs ->
             val updated = (prefs[KEY_PERSISTED_PENDING_DELETE_URIS] ?: emptySet()) - uris.toSet()
-            if (updated.isEmpty()) prefs.remove(KEY_PERSISTED_PENDING_DELETE_URIS)
-            else prefs[KEY_PERSISTED_PENDING_DELETE_URIS] = updated
+            if (updated.isEmpty()) {
+                prefs.remove(KEY_PERSISTED_PENDING_DELETE_URIS)
+            } else {
+                prefs[KEY_PERSISTED_PENDING_DELETE_URIS] = updated
+            }
         }
     }
 
@@ -1133,4 +1147,3 @@ class SettingsRepository @Inject constructor(
         clearFolderPositions()
     }
 }
-

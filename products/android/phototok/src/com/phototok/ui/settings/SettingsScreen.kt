@@ -469,25 +469,29 @@ fun SettingsScreen(
                 }
 
                 if (pro) {
-                    row("link_raw_jpeg") {
-                        SettingsToggleItem(
-                            title = stringResource(R.string.setting_title_link_raw_jpeg),
-                            checked = uiState.moveRelatedFiles,
-                            onCheckedChange = { viewModel.updateMoveRelatedFiles(it) },
-                        )
-                    }
-
                     row("format_filter") {
                         SettingsRadioGroup(
-                            title = stringResource(R.string.setting_title_format_filter),
+                            title = stringResource(R.string.setting_title_show_formats),
                             options = listOf(
-                                FileTypeFilter.ONE_PER_SHOT to stringResource(R.string.chip_pairs_merged),
+                                FileTypeFilter.ONE_PER_SHOT to stringResource(R.string.chip_one_card),
                                 FileTypeFilter.ALL to stringResource(R.string.chip_both),
                                 FileTypeFilter.RAW to stringResource(R.string.chip_raw_only),
                                 FileTypeFilter.JPG to stringResource(R.string.chip_jpeg_only),
                             ),
                             selected = uiState.fileTypeFilter,
                             onSelect = { viewModel.updateFileTypeFilter(it) },
+                        )
+                    }
+
+                    row("link_raw_jpeg") {
+                        // "One card" swipes both files of the pair (ProModePolicy.effectiveMoveRelatedFiles).
+                        val forcedByOneCard = uiState.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT
+                        SettingsToggleItem(
+                            title = stringResource(R.string.setting_title_swipe_both_files),
+                            checked = uiState.moveRelatedFiles || forcedByOneCard,
+                            onCheckedChange = { viewModel.updateMoveRelatedFiles(it) },
+                            enabled = !forcedByOneCard,
+                            stateDescription = if (forcedByOneCard) stringResource(R.string.cd_state_set_by_one_card) else null,
                         )
                     }
 

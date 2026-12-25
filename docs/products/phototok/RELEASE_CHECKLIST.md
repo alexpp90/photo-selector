@@ -40,16 +40,17 @@ Because Jackpix requests zero permissions, has no network access, and processes 
 ## 4. Play Console Manual Steps (Human-Only)
 
 - [x] Personal developer account registered (2026-07).
-- [ ] **Create the app:** name per §5, default language English (United States), *App*, *Free*, category **Photography**. Add the German (de-DE) listing as a translation.
+- [x] **Create the app** (done: the release workflow has been uploading to the internal track). Check in the store listing: name per §5, default language English (United States), *App*, *Free*, category **Photography**. Add the German (de-DE) listing as a translation.
 - [x] Verify GitHub Pages is enabled and serves `privacy-policy.html` and `impressum.html` with HTTP 200 (both answered 200 on 2026-11-12, byte-identical to the tracked files).
 - [ ] Paste the Privacy Policy URL into **Play Console → Monitor and improve → Policy and programs → App content → Privacy policy**.
 - [ ] Submit the Data Safety form using the table in §2 above.
-- [ ] Upload the first signed release `.aab` manually to the **Internal testing** track to initialize the `com.phototok` package in Play Console, then enable automated GitHub Actions publishing via `PHOTOTOK_GP_SERVICE_ACCOUNT_JSON`.
+- [x] First signed `.aab` uploaded; GitHub Actions publishes to the **Internal testing** track via `PHOTOTOK_GP_SERVICE_ACCOUNT_JSON`.
 - [ ] **App content → Content rating:** complete the IARC questionnaire (utility app, no user-generated content, no violence/nudity). **Target audience:** 13+, not directed at children.
-- [ ] **Closed testing gate (mandatory for this account):** personal accounts created after 13 Nov 2023 must run a closed test with **at least 12 testers opted in for 14 consecutive days** before they can apply for production access. Create a *Closed testing* track, upload the CI-built AAB, add the testers by e-mail list and send them the opt-in link; keep them opted in for the full 14 days while iterating.
-- [ ] After the 14 days: **Dashboard → Apply for production** (short questionnaire about the closed test).
+- [ ] **Closed testing gate (mandatory for this account):** personal accounts created after 13 Nov 2023 must run a closed test with **at least 12 testers opted in for the last 14 days without a break** before they can apply for production access (re-checked 2026-12-23). The internal track does not count, and a tester who opts out and back in starts again at day 0. Create a *Closed testing* track, upload the CI-built AAB, add the testers by e-mail list and send them the opt-in link; keep them opted in for the full 14 days while iterating.
+- [ ] After the 14 days: **Dashboard → Apply for production**. The form asks how you found the testers, whether they used the app like real users would, what feedback came in and what you changed: keep notes during the test. Google can ask for a longer test when testers were barely active.
+- [ ] **Trader declaration (due 2027-02-01):** Play Console → *Account details → About you*. As a non-trader only the e-mail address and the country are shown.
 - [ ] **Android developer verification (regional enforcement since 2026-09-30, global in 2027):** in Play Console → Home, check that the package `com.phototok` is registered (Play accounts are registered automatically for Play distribution; the deadline for the first regions has passed, so check now).
-- [ ] **Off-Play APKs:** the GitHub Releases and Obtainium APKs are signed with the **upload key**, which is not the Play app-signing key. Register the upload-key certificate for `com.phototok` as an off-Play key in Play Console before the 2027 global rollout, or those APKs will not install on certified devices.
+- [ ] **Off-Play APKs:** the GitHub Releases and Obtainium APKs are signed with the **upload key**, which is not the Play app-signing key. Register the upload-key certificate for `com.phototok` as an off-Play key in Play Console before the 2027 global rollout, or certified devices will install those APKs only through the advanced flow or ADB.
 
 > Tester counts and the gate are Google policy and change — re-check
 > [App testing requirements for new personal developer accounts](https://support.google.com/googleplay/android-developer/answer/14151465)
@@ -63,7 +64,8 @@ Store text promises behaviour, so every line must be true for the build being re
 
 - **Title rule:** always the name with a descriptive subtitle. Play limit: **30 characters**.
 - **No freed-storage or duplicate claims** (decision 2026-11-12): the title names what people search for ("photo cleaner"), but no line promises freed space, a storage figure or duplicate detection — Jackpix has none. The short description carries what the other cleaners lack: RAW + JPEG, SD card, offline, no permissions.
-- **Disclaimer:** the non-affiliation sentence goes at the end of the full description (it does not fit the 80-character short description).
+- **Written for a new install.** The app starts with Pro mode off, so the feature list describes that state; everything Pro mode adds is in its own line. Neither listing says "Casual": the app has no such label.
+- **Not in the listing:** cloud services by name, RAW types without a test sample, and what other gallery apps do with favourites. None of these is verified on a device.
 
 ### English (United States) — en-US
 
@@ -74,26 +76,32 @@ Store text promises behaviour, so every line must be true for the build being re
 
 **Full description** (≤ 4000):
 ```text
-Jackpix turns sorting photos into a feed you flick through. Open your camera roll or any folder — on your phone, an SD card or a USB card reader — and swipe:
+Jackpix turns sorting photos into a feed you flick through. Open the photos on your phone, an SD card or a USB card reader and swipe:
 
-• Swipe up/down to browse, newest first.
-• Swipe right to copy the photo into your "Selection" folder (or move it — your choice).
-• Swipe left to delete it. Changed your mind? Undo brings back your latest deletes.
+• Swipe up or down to browse, newest first.
+• Swipe right to keep. A photo on your phone becomes a favourite. A photo on an SD card or USB drive is copied to your phone.
+• Swipe left to delete. Undo brings back your latest deletes while you keep swiping in the same folder.
+
+Where deleted photos go: on Android 11 and later, photos on your phone go to the system Trash. Files on SD cards, USB drives and in cloud folders are deleted permanently, and so are phone photos on Android 8 to 10. Jackpix asks before it deletes.
 
 Features
-• Starts right away: pick "Phone photos" or any folder, no setup.
-• Photos only: videos are not shown and stay untouched.
-• RAW + JPEG pairs: Jackpix offers to treat both files of a shot as one, so copy, move and delete apply to both.
-• Camera info: tap Info to see the photo's EXIF data.
+• Quick start: tap "Phone photos", allow access to the camera folder once, and swipe.
+• RAW + JPEG: both files of a shot show as one photo, and every swipe takes both.
+• RAW files from Sony, Canon, Nikon, Fujifilm, Panasonic, OM System/Olympus, Pentax and Samsung cameras, plus DNG.
 • Pinch or double-tap to zoom and check focus.
-• Recent folders and resume: pick up where you left off.
-• Configurable swipes: the left swipe can also copy or move to a folder of your choice.
-• Randomize order to rediscover old photos.
+• Pick up where you left off, and reopen recent folders with one tap.
+• "Surprise me" shuffles the photos on your phone and shows the ones you haven't seen first.
+• Photos only: videos are not shown and stay untouched.
+
+Pro mode, one switch
+• Camera info: shutter speed, aperture, ISO, focal length and lens.
+• Set the right swipe (favourite, copy or move), the left swipe (delete, copy or move) and the folders they use.
+• Feed order and file type filters, set separately for phone, SD card and camera.
 
 Private by design
 • No permissions, no internet access, no account.
-• No ads, no analytics, no tracking. Your photos never leave your device.
-• Free and open source (MIT).
+• No ads, no analytics, no tracking. Jackpix never uploads your photos.
+• Open source (MIT). In English and German.
 ```
 
 ### German (Germany) — de-DE
@@ -105,35 +113,41 @@ Private by design
 
 **Vollständige Beschreibung** (≤ 4000):
 ```text
-Jackpix macht Fotos-Aussortieren zu einem Feed, durch den du wischst. Öffne deine Kamera-Galerie oder einen beliebigen Ordner — auf dem Handy, einer SD-Karte oder einem USB-Kartenleser — und wische:
+Mit Jackpix sortierst du Fotos in einem Feed, durch den du wischst. Öffne die Fotos auf deinem Handy, einer SD-Karte oder einem USB-Kartenleser und wische:
 
-• Nach oben/unten wischen: blättern, neueste zuerst.
-• Nach rechts wischen: Foto in deinen Ordner „Selection“ kopieren (oder verschieben — du entscheidest).
-• Nach links wischen: Foto löschen. Doch behalten? Ein Tipp auf „Rückgängig“ holt es zurück.
+• Nach oben oder unten: blättern, neueste zuerst.
+• Nach rechts: behalten. Ein Foto auf dem Handy wird zum Favoriten. Ein Foto von SD-Karte oder USB-Laufwerk wird aufs Handy kopiert.
+• Nach links: löschen. „Rückgängig“ holt die zuletzt gelöschten Fotos zurück, solange du im selben Ordner weiterwischst.
+
+Wohin gelöschte Fotos kommen: Ab Android 11 landen Fotos auf dem Handy im System-Papierkorb. Dateien auf SD-Karten, USB-Laufwerken und in Cloud-Ordnern werden endgültig gelöscht, ebenso Handyfotos unter Android 8 bis 10. Jackpix fragt vor dem Löschen nach.
 
 Funktionen
-• Sofort startklar: „Handyfotos“ oder einen beliebigen Ordner wählen, keine Einrichtung.
-• Nur Fotos: Videos werden nicht gezeigt und bleiben unberührt.
-• RAW- + JPEG-Paare: Jackpix bietet an, beide Dateien einer Aufnahme als eine zu behandeln — Kopieren, Verschieben und Löschen gelten dann für beide.
-• Kamera-Infos: Tippe auf „Info“ für die EXIF-Daten des Fotos.
+• Schnell startklar: „Handyfotos“ antippen, einmal den Zugriff auf den Kamera-Ordner erlauben, loswischen.
+• RAW + JPEG: Beide Dateien einer Aufnahme erscheinen als ein Foto, und jedes Wischen gilt für beide.
+• RAW-Dateien von Sony, Canon, Nikon, Fujifilm, Panasonic, OM System/Olympus, Pentax und Samsung, dazu DNG.
 • Mit zwei Fingern oder Doppeltipp zoomen und die Schärfe prüfen.
-• Zuletzt verwendete Ordner und Fortsetzen: weitermachen, wo du aufgehört hast.
-• Wischgesten einstellbar: Links-Wischen kann auch in einen Ordner deiner Wahl kopieren oder verschieben.
-• Zufällige Reihenfolge, um alte Fotos wiederzuentdecken.
+• Weitermachen, wo du aufgehört hast, und zuletzt geöffnete Ordner mit einem Tipp öffnen.
+• „Überrasch mich“ mischt die Fotos auf dem Handy und zeigt zuerst, was du noch nicht gesehen hast.
+• Nur Fotos: Videos werden nicht gezeigt und bleiben unberührt.
 
-Privatsphäre von Anfang an
+Profi-Modus, ein Schalter
+• Kamera-Info: Belichtungszeit, Blende, ISO, Brennweite und Objektiv.
+• Stelle ein, was Wischen nach rechts (Favorit, kopieren, verschieben) und nach links tut (löschen, kopieren, verschieben) und in welche Ordner.
+• Reihenfolge und Dateitypen, getrennt einstellbar für Handy, SD-Karte und Kamera.
+
+Privat
 • Keine Berechtigungen, kein Internetzugriff, kein Konto.
-• Keine Werbung, keine Analyse, kein Tracking. Deine Fotos verlassen dein Gerät nie.
-• Kostenlos und Open Source (MIT). Die App-Oberfläche gibt es auf Englisch und Deutsch.
+• Keine Werbung, keine Analyse, kein Tracking. Jackpix lädt deine Fotos nirgendwo hoch.
+• Open Source (MIT). Auf Deutsch und Englisch.
 ```
 
-> The German text quotes the labels of `res/values-de/strings.xml` („Handyfotos“, „Rückgängig“, „Info“); the folder „Selection“ is the literal folder name the app creates. Keep it in step with that file.
+> The German text quotes the labels of `res/values-de/strings.xml` („Handyfotos“, „Rückgängig“, „Überrasch mich“, „Profi-Modus“). Keep it in step with that file.
 
 ---
 
 ## 6. Store Graphics & Screenshots
 
-- [ ] **App icon:** 512 × 512 px, 32-bit PNG.
+- [x] **App icon:** 512 × 512 px, 32-bit PNG (`assets/brand/jackpix/jackpix-play-512.png`).
 - [ ] **Feature graphic:** 1024 × 500 px, JPEG or 24-bit PNG (no alpha).
 - [ ] **Phone screenshots:** 2–8, PNG/JPEG, sides between 320 and 3840 px, the long side **at most twice** the short side. Full-screen 1080 × 2400 device captures (20:9) exceed 2:1 — crop or render to 1080 × 1920 (9:16). At least 4 screenshots of ≥ 1080 px are needed to be eligible for featuring.
 - [ ] Screenshots show the **current** UI of the release build (no removed features such as a cloud source), contain **no people** (sample photos included), and avoid neon cyan/magenta styling or music-note iconography.

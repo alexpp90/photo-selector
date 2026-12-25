@@ -11,7 +11,9 @@ import com.phototok.data.repository.SeenRepository
 import com.phototok.data.repository.SettingsRepository
 import com.phototok.data.repository.StatsRepository
 import com.phototok.domain.CompanionFiles
+import com.phototok.domain.CompanionIndex
 import com.phototok.domain.FeedOrderMode
+import com.phototok.domain.FeedSettle
 import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.FirstRunHint
 import com.phototok.domain.FolderScanInfo
@@ -19,6 +21,7 @@ import com.phototok.domain.FolderScanLogic
 import com.phototok.domain.PhoneFeedOrdering
 import com.phototok.domain.PhotoFolders
 import com.phototok.domain.RelatedFiles
+import com.phototok.domain.ShotKey
 import com.phototok.domain.SurpriseMe
 import com.phototok.domain.UiText
 import kotlin.math.abs
@@ -102,6 +105,17 @@ internal class FeedDiscoveryHolder(
      */
     private val publishedUris = mutableSetOf<String>()
 
+    /**
+     * The shot of every published file, by URI, and the set of those shots: each batch merges into a
+     * One card feed by them in time linear in the batch ([RelatedFiles.mergeBatchOnePerShot]).
+     * Cleared with [publishedUris].
+     */
+    private val shotByUri = HashMap<String, ShotKey>()
+    private val publishedShots = HashSet<ShotKey>()
+
+    /** See [companions]. */
+    private var companionIndex = CompanionIndex(emptyList())
+
     /** URIs whose dimensions have been read, so batch restarts do no double I/O. */
     private val dimensionsResolved = mutableSetOf<String>()
 
@@ -133,6 +147,8 @@ internal class FeedDiscoveryHolder(
         discoveryJob?.cancel()
         dimensionsJob?.cancel()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         _uiState.update {
             it.copy(
@@ -175,6 +191,8 @@ internal class FeedDiscoveryHolder(
         dimensionsJob?.cancel()
         host.cancelSystemIndex()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         _uiState.update {
             it.copy(emptyFolderMessage = null, missingGrantPrompt = false, feedStatsBaseline = it.cullingStats, showSessionStats = false)
@@ -185,12 +203,16 @@ internal class FeedDiscoveryHolder(
         val isCloud = kind == SourceKind.CLOUD_OTHER
         // Until this kind's settings arrive, no destination of the previous source applies.
         _uiState.update {
-            if (it.sourceKind == kind) it else it.copy(
-                collectionFolderUri = null,
-                collectionFolderName = "",
-                leftSwipeFolderUri = null,
-                leftSwipeFolderName = "",
-            )
+            if (it.sourceKind == kind) {
+                it
+            } else {
+                it.copy(
+                    collectionFolderUri = null,
+                    collectionFolderName = "",
+                    leftSwipeFolderUri = null,
+                    leftSwipeFolderName = "",
+                )
+            }
         }
         host.observeSourceSettingsForKind(kind)
 
@@ -272,6 +294,8 @@ internal class FeedDiscoveryHolder(
         jumpToLatest: Boolean = false,
     ) {
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         userHasNavigated = false
         _uiState.update { it.copy(surpriseMe = false) } // every open and Reload starts newest first
@@ -400,17 +424,34 @@ internal class FeedDiscoveryHolder(
                 )
             }
 
+            val hiddenVideos = if (current.allImages.isEmpty()) imageRepository.skippedVideoCount(folderUri) else 0
+            val readAllUris = current.allImages.mapTo(HashSet()) { it.uri }
             _uiState.update {
+                // The writes above suspended: what the user did meanwhile (delete, move, Revert, a
+                // swipe) stands, the sorted order is applied to the feed as it is now.
+                val settled = FeedSettle.reconcile(
+                    sorted = sorted.images,
+                    sortedIndex = newIndex,
+                    readAllUris = readAllUris,
+                    readViewedUri = viewedUri,
+                    nowImages = it.images,
+                    nowAll = it.allImages,
+                    nowIndex = it.currentIndex,
+                )
                 it.copy(
-                    images = sorted.images,
-                    portraitSectionStart = sorted.portraitSectionStart,
-                    currentIndex = newIndex,
+                    images = settled.images,
+                    portraitSectionStart = if (settled.changed) {
+                        PhoneFeedOrdering.portraitSplit(settled.images, it.sortByOrientation)
+                    } else {
+                        sorted.portraitSectionStart
+                    },
+                    currentIndex = settled.currentIndex,
                     seenCountInFolder = seenCount,
                     isLoading = false,
                     isDiscovering = false,
                     reloadPrompt = promptToSet,
                     emptyFolderMessage = emptyMsg,
-                    hiddenVideoCount = if (current.allImages.isEmpty()) imageRepository.skippedVideoCount(folderUri) else 0,
+                    hiddenVideoCount = hiddenVideos,
                 )
             }
             if (_uiState.value.importToPhoneCamera) host.maybeShowFirstRunHint(FirstRunHint.CARD_IMPORT)
@@ -463,11 +504,14 @@ internal class FeedDiscoveryHolder(
             return
         }
         publishedUris += fresh.map { it.uri }
-
-        val freshFiltered = PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
+        val onePerShot = config.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT
+        val shotsSeenBefore = recordShots(fresh)
+        val freshFiltered = if (onePerShot) fresh else PhoneFeedOrdering.filterByType(fresh, config.fileTypeFilter)
         // Computed from the state the write replaces: a rollback or a swipe may have changed the
         // lists since the read above, and publishedUris stops a dropped photo from coming back.
         _uiState.update { s ->
+            // One card per shot across batches: a RAW whose JPEG is already a card joins it.
+            val shotMerge = if (onePerShot) mergeOnePerShot(s, freshFiltered, shotsSeenBefore) else null
             val allCombined = s.allImages + fresh
             // Only a shuffled feed deals unseen photos first; no other order reads the seen set, and
             // fingerprinting the whole feed for each 250-photo batch is quadratic.
@@ -477,8 +521,8 @@ internal class FeedDiscoveryHolder(
                 emptySet()
             }
             val merged = PhoneFeedOrdering.appendBatch(
-                current = s.images,
-                fresh = freshFiltered,
+                current = shotMerge?.shown ?: s.images,
+                fresh = shotMerge?.fresh ?: freshFiltered,
                 mode = config.feedOrder,
                 reorder = newestFirstReorderAllowed && !userHasNavigated,
                 currentIndex = s.currentIndex,
@@ -492,13 +536,41 @@ internal class FeedDiscoveryHolder(
                 isLoading = false,
             )
         }
-
         if (isFirstBatch) host.checkGestureTutorial()
         host.maybeShowRawJpegSuggestion()
         host.maybeShowFilterMismatchHint()
         loadExifForCurrent()
         loadDimensionsAsynchronously()
     }
+
+    /**
+     * Record the shot of every file of a batch and return the batch's shots that earlier batches
+     * already published: only those can join a card of a One card feed. Linear in the batch.
+     */
+    private fun recordShots(fresh: List<ImageItem>): Set<ShotKey> {
+        val seenBefore = HashSet<ShotKey>()
+        val batchShots = ArrayList<ShotKey>(fresh.size)
+        for (image in fresh) {
+            val key = RelatedFiles.shotKey(image)
+            shotByUri[image.uri] = key
+            if (key in publishedShots) seenBefore.add(key)
+            batchShots.add(key)
+        }
+        publishedShots.addAll(batchShots)
+        return seenBefore
+    }
+
+    private fun mergeOnePerShot(
+        state: PhoneModeUiState,
+        batch: List<ImageItem>,
+        shotsSeenBefore: Set<ShotKey>,
+    ): RelatedFiles.OnePerShotMerge = RelatedFiles.mergeBatchOnePerShot(
+        shown = state.images,
+        batch = batch,
+        keepUri = state.images.getOrNull(state.currentIndex)?.uri,
+        shotsSeenBefore = shotsSeenBefore,
+        keyOf = { shotByUri[it.uri] ?: RelatedFiles.shotKey(it) },
+    )
 
     /**
      * The index to show after a batch landed: keep the photo being chased by URI, else
@@ -637,6 +709,15 @@ internal class FeedDiscoveryHolder(
 
     // ── Navigation ────────────────────────────────────────────────────────
 
+    /**
+     * The user acted on the photo on screen (delete, move, or opened a dialog or menu for it): from
+     * now on batches only append, so the photo and its index stay where they are. A dialog that
+     * outlives a batch would otherwise act on another photo.
+     */
+    fun userTookOver() {
+        userHasNavigated = true
+    }
+
     fun navigateToImage(index: Int) {
         if (index in _uiState.value.images.indices) {
             val state = _uiState.value
@@ -657,8 +738,14 @@ internal class FeedDiscoveryHolder(
      * e.g. IMG_001.JPG and IMG_001.ARW. Computed from the unfiltered list so it is
      * independent of the user's file-type filter selection.
      */
-    fun relatedImages(target: ImageItem): List<ImageItem> =
-        RelatedFiles.bundleOf(_uiState.value.allImages, target)
+    fun relatedImages(target: ImageItem): List<ImageItem> = companions().bundleOf(target)
+
+    /** The answers about the whole folder a swipe needs, kept until the unfiltered list is replaced. */
+    fun companions(): CompanionIndex {
+        val all = _uiState.value.allImages
+        if (companionIndex.images !== all) companionIndex = CompanionIndex(all)
+        return companionIndex
+    }
 
     /** The feed-visible part of [relatedImages] (no `.xmp` sidecars): favourites, seen and counts. */
     fun relatedFeedImages(target: ImageItem): List<ImageItem> =
@@ -692,6 +779,8 @@ internal class FeedDiscoveryHolder(
         dimensionsJob?.cancel()
         host.cancelSystemIndex()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         loadedExifCache.clear()
 
@@ -808,6 +897,8 @@ internal class FeedDiscoveryHolder(
         dimensionsJob?.cancel()
         host.cancelSystemIndex()
         publishedUris.clear()
+        shotByUri.clear()
+        publishedShots.clear()
         dimensionsResolved.clear()
         _uiState.update {
             it.copy(
@@ -878,12 +969,12 @@ internal class FeedDiscoveryHolder(
                 if (image.exifData == null) {
                     val cached = loadedExifCache[image.uri]
                     if (cached != null) {
-                        updateImageExif(image.uri, cached)
+                        updateImageExif(idx, image.uri, cached)
                     } else {
                         val exif = imageRepository.getExifData(Uri.parse(image.uri))
                         if (exif != null) {
                             loadedExifCache[image.uri] = exif
-                            updateImageExif(image.uri, exif)
+                            updateImageExif(idx, image.uri, exif)
                         }
                     }
                 }
@@ -891,11 +982,17 @@ internal class FeedDiscoveryHolder(
         }
     }
 
-    private fun updateImageExif(uri: String, exif: ExifData) {
+    /**
+     * Put [exif] on the photo [uri], which was at [indexWhenAsked] when the read started: the feed
+     * is only searched when it moved meanwhile. One photo changes, so the list is copied as a block.
+     */
+    private fun updateImageExif(indexWhenAsked: Int, uri: String, exif: ExifData) {
         _uiState.update { state ->
-            val updatedImages = state.images.map { img ->
-                if (img.uri == uri) img.copy(exifData = exif) else img
-            }
+            val index = indexWhenAsked.takeIf { state.images.getOrNull(it)?.uri == uri }
+                ?: state.images.indexOfFirst { it.uri == uri }
+            if (index < 0) return@update state
+            val updatedImages = ArrayList(state.images)
+            updatedImages[index] = updatedImages[index].copy(exifData = exif)
             state.copy(images = updatedImages)
         }
     }

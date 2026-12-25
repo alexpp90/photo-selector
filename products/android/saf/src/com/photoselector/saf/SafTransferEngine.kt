@@ -42,9 +42,25 @@ class SafTransferEngine(
     var ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** The atomic-move collaborator. Tests swap it through the property. */
     var documentMover: SafDocumentMover = DefaultSafDocumentMover,
+    /**
+     * Flushes a written copy to its storage (`fsync`). The default is `Os.fsync`, which reports a
+     * failure as an `ErrnoException` carrying the errno ([SyncFailure] classifies it);
+     * `FileDescriptor.sync()` only throws a bare `SyncFailedException` without it. Tests swap it.
+     */
+    var fileSync: (java.io.FileDescriptor) -> Unit = { android.system.Os.fsync(it) },
+    /**
+     * The document authorities that are the device's own storage (internal, SD card, USB): a
+     * stream-copied move is always flushed there. Other providers (cloud, network) are flushed
+     * only when the policy asks, as opening them for writing may upload the file again and a
+     * sync proves nothing there. Tests swap it through the property.
+     */
+    var deviceStorageAuthorities: Set<String> = setOf(EXTERNAL_STORAGE_AUTHORITY),
 ) {
     companion object {
         private const val TAG = "SafTransferEngine"
+
+        /** The provider of the device's own volumes (`DocumentsContract` of the system storage). */
+        const val EXTERNAL_STORAGE_AUTHORITY = "com.android.externalstorage.documents"
 
         /**
          * The suffix of the temporary name a copy is written under until it is complete and
@@ -601,6 +617,7 @@ class SafTransferEngine(
                     mimeType = doc.type ?: "application/octet-stream",
                     desiredName = desiredNames[name] ?: name,
                     selectionFolderName = targetFolderLabel,
+                    syncRequired = isMove,
                 )
             } catch (e: Exception) {
                 // Never leave staged copies behind. A cancelled caller is gone and gets no
@@ -794,6 +811,7 @@ class SafTransferEngine(
                 mimeType = sourceDoc.type ?: "application/octet-stream",
                 desiredName = desiredName,
                 selectionFolderName = selectionFolderName,
+                syncRequired = isMove,
             )
         ) {
             is CopyStepResult.Failure -> {
@@ -1025,6 +1043,7 @@ class SafTransferEngine(
         mimeType: String,
         desiredName: String,
         selectionFolderName: String,
+        syncRequired: Boolean,
     ): CopyStepResult {
         // Written under a temporary name and renamed once complete and verified, so a copy cut
         // short (process death, card pulled) never leaves a truncated file under its final name
@@ -1034,7 +1053,7 @@ class SafTransferEngine(
         if (temporary != null && temporary.name == desiredName + PARTIAL_SUFFIX &&
             supportsRename(storage, temporary)
         ) {
-            return copyViaTemporary(storage, sourceUri, temporary, desiredName, selectionFolderName)
+            return copyViaTemporary(storage, sourceUri, temporary, desiredName, selectionFolderName, syncRequired)
         }
         // A provider that cannot rename (or renames the temporary on creation): copy straight to
         // the final name and remove it when the copy fails, as before.
@@ -1052,7 +1071,7 @@ class SafTransferEngine(
                 "Provider renamed destination file to '$actualName' instead of '$desiredName'",
             )
         }
-        return writeAndVerify(storage, sourceUri, destFile, selectionFolderName)
+        return writeAndVerify(storage, sourceUri, destFile, selectionFolderName, syncRequired)
     }
 
     private fun supportsRename(storage: SafStorage, doc: DocumentFile): Boolean = try {
@@ -1078,8 +1097,9 @@ class SafTransferEngine(
         temporary: DocumentFile,
         desiredName: String,
         selectionFolderName: String,
+        syncRequired: Boolean,
     ): CopyStepResult {
-        val written = writeAndVerify(storage, sourceUri, temporary, selectionFolderName)
+        val written = writeAndVerify(storage, sourceUri, temporary, selectionFolderName, syncRequired)
         if (written !is CopyStepResult.Success) return written
         val renamed = try {
             temporary.renameTo(desiredName)
@@ -1099,15 +1119,34 @@ class SafTransferEngine(
                 "Provider renamed destination file to '$actualName' instead of '$desiredName'",
             )
         }
+        // The first flush saved the bytes under the temporary name. The final name must be on the
+        // storage too before a move removes the source: after a power cut the only copy would
+        // otherwise carry the temporary name, which the next transfer cleans up.
+        if (syncRequired && temporary.uri.authority in deviceStorageAuthorities) {
+            try {
+                syncCopy(storage.contentResolver, temporary.uri)
+            } catch (e: java.io.IOException) {
+                Log.e(TAG, "Could not flush the renamed copy ${temporary.uri}", e)
+                return failedCopy(temporary, e.message ?: "Could not write to the $selectionFolderName folder")
+            }
+        }
         return CopyStepResult.Success(temporary, sourceVerified = written.sourceVerified)
     }
 
-    /** Stream [sourceUri] into [destFile] and verify the byte count; a failed copy is removed. */
+    /**
+     * Stream [sourceUri] into [destFile] and verify the byte count; a failed copy is removed.
+     *
+     * The copy is flushed to its storage (`fsync`) when [syncRequired] (a move: its source is
+     * removed next, so an unflushed copy must not be all that is left) or when the policy asks for
+     * the destination (removable media). A real I/O failure of the flush ([SyncFailure]) fails the
+     * copy: it is not verified, the source stays. A provider that cannot sync is accepted.
+     */
     private fun writeAndVerify(
         storage: SafStorage,
         sourceUri: Uri,
         destFile: DocumentFile,
         selectionFolderName: String,
+        syncRequired: Boolean,
     ): CopyStepResult {
         val resolver = storage.contentResolver
         val sourceSize = querySourceSize(resolver, sourceUri)
@@ -1120,14 +1159,8 @@ class SafTransferEngine(
                     output.flush()
                 }
             }
-            if (bytesCopied >= 0L && policy.syncDestination(destFile.uri)) {
-                try {
-                    resolver.openFileDescriptor(destFile.uri, "rw")?.use { pfd ->
-                        pfd.fileDescriptor.sync()
-                    }
-                } catch (_: Exception) {
-                    // Best-effort fsync when the destination provider supports file descriptor sync.
-                }
+            if (bytesCopied >= 0L && shouldSync(destFile.uri, syncRequired)) {
+                syncCopy(resolver, destFile.uri)
             }
         } catch (e: CancellationException) {
             // Never leave a half-written file in the Selection: a truncated photograph that
@@ -1292,6 +1325,30 @@ class SafTransferEngine(
     } catch (e: Exception) {
         Log.w(TAG, "Could not clean up failed copy: ${destFile.uri}", e)
         false
+    }
+
+    /** A move's copy is flushed on the device's own storage; any copy when the policy asks (see [deviceStorageAuthorities]). */
+    private fun shouldSync(uri: Uri, syncRequired: Boolean): Boolean =
+        (syncRequired && uri.authority in deviceStorageAuthorities) || policy.syncDestination(uri)
+
+    /**
+     * Flush the written copy. A provider that has no file descriptor to sync, or whose descriptor
+     * cannot be synced (`EINVAL`), is accepted: there is nothing to do. A real I/O failure
+     * (`EIO`, `ENOSPC`, `EDQUOT`, as an `ErrnoException`) is thrown, so the caller fails the copy
+     * and keeps the source. A failure that carries no errno (a bare `SyncFailedException`, which
+     * the default `Os.fsync` does not produce) cannot be told apart from "cannot sync" and is accepted.
+     */
+    private fun syncCopy(resolver: android.content.ContentResolver, uri: Uri) {
+        try {
+            resolver.openFileDescriptor(uri, "rw")?.use { pfd -> fileSync(pfd.fileDescriptor) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (SyncFailure.isRealIoFailure(e)) {
+                throw java.io.IOException("The copy could not be flushed to storage", e)
+            }
+            Log.w(TAG, "$uri cannot be flushed; accepted", e)
+        }
     }
 
     /** A failed copy: the half-written [destFile] is removed, or reported as a stray when it cannot be. */

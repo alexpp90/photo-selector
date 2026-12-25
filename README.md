@@ -24,7 +24,7 @@
 
 ## 🌟 The Apps at a Glance
 
-**Jackpix**, **Frameduel**, **Lensjet** and **Blitzlens** are photo culling apps for photographers: go through a shoot, keep the frames worth keeping in a Selection folder, and delete the rest. Jackpix is for swiping through photos on the phone, Frameduel compares neighbouring frames on a tablet, in Samsung DeX or on a Chromebook, and Lensjet and Blitzlens triage large RAW folders on the Mac and on GNOME. Each app is built natively for its platform. The original multi-platform Python app, **Photo Selector Toolbox (Legacy)**, stays here as an archived reference.
+**Jackpix**, **Frameduel**, **Lensjet** and **Blitzlens** are photo culling apps for photographers: go through a shoot, keep the frames worth keeping, and delete the rest. Jackpix is for swiping through photos on the phone, Frameduel compares neighbouring frames on a tablet, in Samsung DeX or on a Chromebook, and Lensjet and Blitzlens triage large RAW folders on the Mac and on GNOME. Each app is built natively for its platform. The original multi-platform Python app, **Photo Selector Toolbox (Legacy)**, stays here as an archived reference.
 
 > 🔒 **Private and offline:** Jackpix, Frameduel, Lensjet and Blitzlens open no network connection of their own: no account, no telemetry, no upload. EXIF reading, duplicate detection and quality scoring (Lensjet's Apple Vision score included) run on your device. A folder you open on a cloud drive stays there; the apps reach it through the system's own file access. The one exception is the archived legacy Desktop: its optional Ollama scoring sends images to the Ollama server you configure (localhost by default).
 
@@ -32,7 +32,7 @@
 
 ## 📦 Which App Is for You?
 
-Come back from a shoot with hundreds of frames and get to the keepers quickly: open the folder, step through the photos, press one key or swipe to keep a frame in a `Selection/` folder, and delete the rest. Pick the app for the device you cull on.
+Come back from a shoot with hundreds of frames and get to the keepers quickly: open the folder, step through the photos, press one key or swipe to keep a frame, and delete the rest. Keepers go into a `Selection/` folder; Jackpix marks them as ★ favourites or copies them from the card to the phone, and offers the `Selection/` folder in Pro mode. Pick the app for the device you cull on.
 
 | If you cull on… | Use | What it does best | Install |
 | :--- | :--- | :--- | :--- |
@@ -63,7 +63,7 @@ A touch-first portrait app for sorting your photos one-handed on the phone.
 
 <div align="center">
   <img src="assets/phototok_02_viewer.png" alt="Jackpix Mobile Culling Interface" width="360" style="border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); margin-bottom: 12px;" />
-  <p><em>Vertical gesture culling with a translucent EXIF overlay, responsive swipe feedback, and coach marks</em></p>
+  <p><em>The full-screen viewer as a new install shows it: page counter, the two swipe hints and the icon-only bar</em></p>
 </div>
 
 ### Key Features
@@ -71,14 +71,14 @@ A touch-first portrait app for sorting your photos one-handed on the phone.
 * **See What Swipe Right Does, and What You Did:** Each source on the start screen (Phone photos, SD card / USB, Folder or cloud) shows a small glyph for its swipe right (★, copy to the phone, or a folder); the start screen shows your totals and, back from a folder, that session's photos reviewed, kept and space freed; the "Done with this card" sheet counts the photos copied off the card, and its **Delete all** shows its progress with **Cancel**. Jackpix shows photos, not videos.
 * **Full-Screen Vertical Swipe Feed:** Browse local collections seamlessly via Jetpack Compose native `VerticalPager` with background prefetching and progressive loading: you can swipe once the first 24 photos are found, while the rest of the folder is still being read.
 * **Tactile Culling Swipes:**
-  * **Swipe-Right to Keep:** Mark a ★ favourite, or (Pro) copy or move the photo to your `Selection/` folder, with an animated lime confirmation glow.
-  * **Swipe-Left to Discard or Route:** Configurable action (Delete after confirmation — phone photos go to Android's Trash on Android 11+ after one system prompt when you leave the folder, SD card, USB and cloud files are deleted permanently — Copy, or Move to a secondary folder) with progressive card tilt ($2^\circ$) and non-blocking **Undo** (a "Photo deleted · Undo" snackbar and the bar's `Undo` arrow) across scrolls.
-* **Newest Photo First, Preloaded Ahead:** Phone, cloud, SD card and camera folders all start with the newest photo as `1/N`; Pro mode can sort by file name, shuffle or orientation instead, and in Casual a **surprise me** icon deals a phone or cloud folder once with the unseen photos first. Photos ahead of you in the direction you scroll are preloaded.
+  * **Swipe-Right to Keep:** A ★ favourite on the phone and in cloud folders; from an SD card, USB drive or camera, a copy into `DCIM/Camera/Jackpix` on the phone. In Pro it can be ★, copy or move to your `Selection/` folder for each source. An animated lime glow confirms it.
+  * **Swipe-Left to Discard or Route:** Deletes after confirmation — phone photos go to Android's Trash on Android 11+ after one system prompt when you leave the folder; SD card, USB and cloud files are deleted permanently. In Pro it can copy or move to a secondary folder instead. With progressive card tilt ($2^\circ$) and non-blocking **Undo** (a "Photo deleted · Undo" snackbar and the bar's `Undo` arrow) across scrolls.
+* **Newest Photo First, Preloaded Ahead:** Phone, cloud, SD card and camera folders all start with the newest photo as `1/N`; Pro mode can show the oldest first ("By filename"), shuffle, or put landscape photos first instead, and in Casual a **surprise me** icon deals a phone or cloud folder once with the unseen photos first. Photos ahead of you in the direction you scroll are preloaded.
 * **Session Resume, Reload & New Photos Prompt:** Reopening a folder resumes where you left off; only when newer photos exist does a short "N new photos" dialog offer **Show new** or **Stay**. The **Reload** button rescans the folder and jumps to its latest photo (position 1 in newest-first order), no dialog.
-* **Share & Selection Viewer:** A **Share** button in the icon-only bottom bar shares the current photo while you scroll. The Selection button opens your Favourites and the Selection folder with photo counts, starting on the list your swipe right fills (the ★ chip on a photo opens Favourites); the two tabs appear only when both have photos.
+* **Share & Selection Viewer:** A **Share** button in the icon-only bottom bar shares the current photo while you scroll. The Selection button opens the open folder's Favourites and its Selection folder with photo counts, starting on the list your swipe right fills (the ★ chip on a photo opens Favourites); the two tabs appear only when both have photos.
 * **Favourites in Other Apps:** On Android 11 and later a Jackpix favourite also sets Android's own favourite flag for photos on the phone and indexed SD cards (in batches, no permission and no dialog), and favourites set in other apps show in Jackpix; a filled star on the badge means the system has it too.
-* **Fluid Zoom & Pan:** Pinch-to-zoom (up to $6\times$) and double-tap to 2.5x zoom with single-finger panning; gestures automatically disable paging conflicts while zoomed.
-* **One-Tap Camera Info Overlay:** Single tap toggles the translucent camera metadata panel (Pro mode: shutter, aperture, ISO, focal length, lens) and icon-only navigation controls (long-press for the name) for unobstructed viewing.
+* **Fluid Zoom & Pan:** Pinch-to-zoom (up to $4\times$) and double-tap to 2.5x zoom with single-finger panning; gestures automatically disable paging conflicts while zoomed.
+* **One-Tap Camera Info Overlay:** In Pro mode a translucent panel shows shutter, aperture, ISO, focal length and lens. A single tap hides or shows everything that lies on the photo (panel, page counter, badges, swipe hints); the icon-only bars stay (long-press an icon for its name).
 * **In-Place Guidance & Pairing:** Interactive coach-mark overlay anchored directly to UI controls, automatic companion pairing (a linked move or delete takes the RAW+JPEG twin, `-Edit` / `-Enhanced-NR` derivatives and `.xmp` sidecars along), and orientation-aware feed ordering.
 
 ---

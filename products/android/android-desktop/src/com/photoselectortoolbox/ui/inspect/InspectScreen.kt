@@ -69,11 +69,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -303,9 +304,10 @@ internal fun InspectScreenContent(
     val factsByUri = learn.factsByUri
     val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-    }
+    // Taken on entry and again each time the window gains or loses focus (a DeX window switch, a resize),
+    // as the selector does: before this, the first key after a switch back went nowhere.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) { focusRequester.requestFocus() }
 
     var activeGuides by remember {
         mutableStateOf<Set<CompositionGuideType>>(setOf(CompositionGuideType.RuleOfThirds))
@@ -336,10 +338,10 @@ internal fun InspectScreenContent(
             .testTag("inspect_screen")
             .focusRequester(focusRequester)
             .focusable()
-            .onKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (pairCard != null) {
-                    handlePairKey(event.key, onChoose = { pairChoice = pairChoice ?: it }, onClose = { pairCard = null })?.let { return@onKeyEvent it }
+                    handlePairKey(event.key, onChoose = { pairChoice = pairChoice ?: it }, onClose = { pairCard = null })?.let { return@onPreviewKeyEvent it }
                 }
                 handleInspectKey(
                     key = event.key,

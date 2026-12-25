@@ -26,7 +26,6 @@ import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.FirstRunHint
 import com.phototok.domain.FirstRunHintText
 import com.phototok.domain.ProModePolicy
-import com.phototok.domain.RelatedFiles
 import com.phototok.domain.UiText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -231,6 +230,7 @@ class PhoneModeViewModel @Inject constructor(
     fun confirmReloadJumpToLatest() = feed.confirmReloadJumpToLatest()
     fun dismissReloadPrompt() = feed.dismissReloadPrompt()
     fun loadDimensionsOfCurrent() = feed.loadDimensionsOfCurrent()
+    fun onActionMenuOpened() = feed.userTookOver()
 
     // ── Transfers, deletes and undo ([TransferUndoHolder]) ──
 
@@ -391,9 +391,7 @@ class PhoneModeViewModel @Inject constructor(
     }
 
     /** Opening the Selection viewer is a flush point: the user is looking at their favourites. */
-    fun onSelectionViewerOpened() {
-        flushSystemFavourites()
-    }
+    fun onSelectionViewerOpened() = flushSystemFavourites()
 
     fun clearFeedback() {
         _uiState.update { it.copy(lastActionFeedback = null) }
@@ -486,7 +484,7 @@ class PhoneModeViewModel @Inject constructor(
         if (FirstRunHint.RAW_JPEG_PAIRS.key in state.seenFirstRunHints) return
         if (state.fileTypeFilter == FileTypeFilter.ONE_PER_SHOT) return
         if (state.moveRelatedFiles && state.fileTypeFilter != FileTypeFilter.ALL) return
-        if (RelatedFiles.hasRawJpegPairs(state.allImages)) {
+        if (feed.companions().hasRawJpegPairs) {
             _uiState.update { it.copy(showRawJpegSuggestion = true) }
         }
     }
@@ -512,7 +510,7 @@ class PhoneModeViewModel @Inject constructor(
         // The filter hides the whole folder: the landing says so with its own Show all, every time.
         if (state.images.isEmpty()) return
 
-        if (RelatedFiles.hasFilterMismatch(state.allImages, state.fileTypeFilter)) {
+        if (feed.companions().hasFilterMismatch(state.fileTypeFilter)) {
             val title = FirstRunHintText.title(
                 hint = FirstRunHint.FILTER_MISMATCH,
                 fileTypeFilter = state.fileTypeFilter,

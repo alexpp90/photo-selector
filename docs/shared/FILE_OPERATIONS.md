@@ -52,9 +52,18 @@ present and complete.
 - **Cross-volume / stream-copied move.** When a move copies bytes across filesystems or through a
   stream:
   1. Write the destination file under its collision-free name (and `fsync` on POSIX cross-mount
-     transfers).
+     transfers). On Android `:saf` every stream-copied move onto the device's own storage (the
+     system storage provider: internal, SD card, USB) is flushed (`fsync`, `Os.fsync`) before the
+     source is removed, once when written and once more under its final name, whatever the
+     product's policy says about plain copies; other providers (cloud, network) are
+     flushed only when the policy asks, as opening them for writing can upload the file again. A
+     real I/O failure of the flush (`EIO`, `ENOSPC`, `EDQUOT`) makes the copy unverified (it is
+     removed, the source stays, the result names the flush); a provider that cannot sync (`EINVAL`,
+     no file descriptor) is accepted.
   2. Verify that the destination exists, its recorded display name matches the requested name (on
-     SAF providers), and its byte size equals the source byte size ($\text{size} > 0$).
+     SAF providers), and its byte size equals the source byte size ($\text{size} > 0$). When an
+     Android provider reports no size for the source (null or 0), the copy counts only if it is not
+     empty and as long as the bytes read; it is then not verified, so the move keeps the source.
   3. Unlink the source file **only after** verification succeeds for the file (or for the entire
      staged bundle on desktop two-phase transactions).
 - If verification fails, any newly created partial destination file from the failed transfer is
@@ -89,6 +98,9 @@ Undoing a file operation must never overwrite or delete a pre-existing file.
   to the surviving original would only create a `-N` duplicate in the source folder. Members whose
   original is gone are restored as in a complete Move. If a member's original has disappeared since
   (the user removed it), its copy is the only one left and is restored, never deleted.
+- **Undo says what it could not restore.** A member that is no longer where the record says it is
+  (the user removed it from the Selection since) is never counted as restored: Undo names it. If it
+  is the photo itself, the Undo fails and says so. (Linux Desktop: `CullingRecord.not_restored`.)
 - **Trash path recording.** Trash operations record the exact trashed location (the URL returned by
   `FileManager.trashItem` on macOS, or the exact `files/` and `.trashinfo` paths in the mount's or
   home FreeDesktop Trash on Linux) at the moment of trashing, and Undo restores exclusively from

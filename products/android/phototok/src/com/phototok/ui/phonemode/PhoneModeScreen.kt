@@ -156,9 +156,9 @@ fun PhoneModeScreen(
     trashViewModel: SystemTrashViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    // A pass over the whole folder: computed when the photo lists change, never per recomposition
-    // (every page settle and EXIF read recomposes this screen).
-    val rawCompanionUris = remember(uiState.images, uiState.allImages) { uiState.rawCompanionUris }
+    // A pass over the whole folder: computed when the unfiltered list changes, never per swipe
+    // (every page settle recomposes this screen, and every EXIF read replaces `images`).
+    val rawCompanionUris = remember(uiState.allImages) { uiState.rawCompanionUris }
     val selectionState by selectionViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = MaterialTheme.colorScheme
@@ -312,6 +312,7 @@ fun PhoneModeScreen(
             showDeleteRejects = uiState.undoStack.isNotEmpty() || uiState.pendingDelete != null,
             clearReady = uiState.cardClearReady,
             clearFileCount = uiState.cardClearFileCount,
+            transfersRunning = uiState.pendingTransfers > 0,
             onKeepAll = viewModel::keepAllFilesOnCard,
             onDeleteRejects = viewModel::deleteQueuedRejectsOnCard,
             onDeleteAll = {
@@ -414,6 +415,12 @@ fun PhoneModeScreen(
                         context.startActivity(it)
                     }
                 },
+                onShareCurrentPhoto = {
+                    selectionViewModel.buildCurrentShareIntent()?.let { context.startActivity(it) }
+                },
+                onOpenWithCurrentPhoto = {
+                    selectionViewModel.buildCurrentOpenWithIntent()?.let { context.startActivity(it) }
+                },
                 onCopyFavouritesToFolder = {
                     copyFavouritesPickerLauncher.launch(null)
                 },
@@ -495,6 +502,7 @@ fun PhoneModeScreen(
                     onMoveToSelection = if (uiState.isCloudSource) null else viewModel::moveCurrentToSelection,
                     onFirstRunHint = viewModel::maybeShowFirstRunHint,
                     onFileDetailsOpened = viewModel::loadDimensionsOfCurrent,
+                    onActionMenuOpened = viewModel::onActionMenuOpened,
                     collectionReady = collectionReady,
                 )
             }
@@ -1198,6 +1206,9 @@ internal fun SelectionFolderViewer(
     showExifOverlay: Boolean,
     onSelectTab: (SelectionViewerTab) -> Unit,
     onShareBatch: () -> Unit,
+    /** Share and Open with of the long-press menu and the TalkBack actions act on the photo on screen. */
+    onShareCurrentPhoto: () -> Unit,
+    onOpenWithCurrentPhoto: () -> Unit,
     onCopyFavouritesToFolder: () -> Unit,
     onNavigate: (Int) -> Unit,
     onClose: () -> Unit,
@@ -1234,6 +1245,8 @@ internal fun SelectionFolderViewer(
                 onRequestDelete = { },
                 showExifOverlay = showExifOverlay,
                 readOnly = true,
+                onShareCurrentPhoto = onShareCurrentPhoto,
+                onOpenWithCurrentPhoto = onOpenWithCurrentPhoto,
             )
         }
 

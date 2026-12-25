@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
+### Changed
+- Swipe left set to Copy or Move puts files into a folder named `Jackpix_LeftSwipe` instead of `PhotoTok_LeftSwipe`. An old folder stays where it is, and its photos are still not offered again.
+- Pro mode: the RAW + JPEG settings have clearer names. **Show** (One card, Both files, RAW only, JPEG only) replaces "Format filter", and **Swipe both files**, directly below it, replaces "Link RAW + JPEG". With One card a swipe always takes both files; before, a delete could leave the RAW behind.
+- Swiping is faster in very large folders. Before, each swipe took longer the more photos the folder had.
+
+### Fixed
+- The delete dialog deletes the photo it was opened for. While a folder was still being read, new photos could move the feed behind the open dialog, and a different photo was deleted. The long-press menu had the same problem.
+- **Done with this card** waits for copies that are still running. Before, it could delete a photo whose copy was not finished, and said "Safe to unplug" too early. The sheet now shows a progress bar until the copies are written.
+- A move to another drive, or onto a name that is already taken, removes the original only once the copy is safely written. If that fails, the original stays and Jackpix says so.
+- A RAW + JPEG shot stays one card in large folders. Before, its RAW could show up again as a card of its own.
+- A swipe up or down no longer snaps back to the photo you just left. This happened now and then in large folders.
+- The photo on screen stays the same when a large folder finishes loading and when you turn the phone.
+- A photo you deleted or moved while a folder was still being read no longer comes back.
+- Share and Open with work in the Favourites and Selection view. Before, they closed the menu and did nothing.
+- Settings: the choices are easier to tap, and headings in capitals follow the language of the phone.
+
 ## [0.7.1] - 2026-11-17
 
 ### Added

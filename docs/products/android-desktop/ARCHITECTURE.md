@@ -54,49 +54,29 @@ This is the **primary target**. The layout mirrors the desktop app's capability 
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│ NavigationRail │              Content Area               │
+│    Sidebar     │              Image region               │
 │                │                                         │
-│  📷 Selector   │  ┌─────────────────┬──────────────────┐ │
-│  📊 Stats      │  │  Image Viewer   │  Metadata Panel  │ │
-│  🔍 Duplicates │  │  (large)        │  + Score Cards   │ │
-│  ⚙️ Settings   │  │                 │  + Actions       │ │
-│                │  ├────────┬────────┤                  │ │
-│                │  │  Prev  │  Next  │                  │ │
-│                │  └────────┴────────┴──────────────────┘ │
-│                │  ┌─────────────────────────────────────┐ │
-│                │  │  Candidate Strip (horizontal scroll)│ │
-│                │  └─────────────────────────────────────┘ │
+│  Session       │  ┌─────────┬────────────────┬────────┐  │
+│  actions       │  │ Readout │ Current photo  │Controls│  │
+│                │  │ (info)  │                │+ film- │  │
+│  Cull          │  │         │                │ strip  │  │
+│  Stats         │  └─────────┴────────────────┴────────┘  │
+│  Tools         │     ┌─────────────┬─────────────┐       │
+│  Setup         │     │  Previous   │    Next     │       │
+│                │     └─────────────┴─────────────┘       │
 └─────────────────────────────────────────────────────────┘
 ```
 
-- **NavigationRail** on the left for tool switching
-- **Two-pane content** with image viewer + metadata/actions panel
-- **Previous/Next thumbnails** below the main image
-- **Horizontal candidate strip** at the bottom for quick scrubbing
+- **Sidebar** on the left: session actions above, destinations below; no top app bar
+- **Three equal frames, one over two**: the current photo on top, previous and next beneath
+- **Readout and controls** left and right of the current photo, in the width it leaves free
+- **Filmstrip** as a column beside the controls, off by default; [`DESIGN.md`](DESIGN.md) §7 has the sizes
 - Keyboard shortcuts active when hardware keyboard connected (DeX)
 
 ### 4.2 Medium (600–840dp) — Tablet Portrait / Small Tablet
 
-```
-┌──────────────────────────────┐
-│ NavigationRail │   Content    │
-│                │              │
-│  📷            │  ┌────────┐ │
-│  📊            │  │ Image  │ │
-│  🔍            │  │(large) │ │
-│  ⚙️            │  ├────────┤ │
-│                │  │Metadata│ │
-│                │  │compact │ │
-│                │  ├────────┤ │
-│                │  │Cand.   │ │
-│                │  │strip   │ │
-│                │  └────────┘ │
-└──────────────────────────────┘
-```
-
-- NavigationRail with icon-only labels
-- Single-pane content, metadata collapsed below image
-- Candidate strip as horizontal scrollable row
+The same sidebar and the same three equal frames as 4.1, sized for the smaller window
+([`DESIGN.md`](DESIGN.md) §7).
 
 ### 4.3 Compact (<600dp) — Phone
 
@@ -133,14 +113,15 @@ This is the **primary target**. The layout mirrors the desktop app's capability 
 
 | Gesture | Action | Context |
 |---------|--------|---------|
-| Horizontal swipe | Navigate prev/next image | Image viewer |
-| Vertical swipe up | Move to Selection | Image viewer (configurable) |
+| Horizontal swipe | Previous / next photo | Every layout and viewer |
 | Vertical swipe down | Dismiss / back | Fullscreen viewer |
 | Pinch | Zoom in/out | Fullscreen viewer |
 | Double-tap | Toggle zoom (fit ↔ 100%) | Fullscreen viewer |
-| Long-press | Show context menu (delete, move, copy, info) | Image viewer, candidate strip |
-| Tap on candidate strip | Jump to image | Candidate strip |
-| Two-finger swipe | Scroll candidate strip | When strip is focused |
+| Long-press or right-click | Context menu (move, copy, delete, …) | Any frame, filmstrip tile |
+| Tap a filmstrip tile | Jump to that photo | Filmstrip |
+
+No gesture files or deletes a photo: moving, copying and deleting take a labelled control, the
+context menu or a key.
 
 ### 6.2 Keyboard Shortcuts (DeX / Hardware Keyboard)
 

@@ -63,6 +63,8 @@ data class PhoneModeUiState(
     val directDeleteConfirmEnabled: Boolean = true,
     /** A swipe-left delete waits for the Direct Delete Confirmation dialog (REQ-TOK-GESTURE.03). */
     val confirmDeleteRequested: Boolean = false,
+    /** The photo the delete dialog was opened for, then its related files: Delete acts on exactly these. */
+    val confirmDeleteUris: List<String> = emptyList(),
     /** What that dialog says: how many of the photo's files go to the system bin, how many for good. */
     val confirmDeleteSplit: DeleteSplit = DeleteSplit.permanentOnly(1),
     val sortByOrientation: Boolean = false,
@@ -120,6 +122,13 @@ data class PhoneModeUiState(
     val cardClearComplete: Boolean = false,
     /** Delete all's progress while it runs (`cardClearStep == 3`), shown by the progress sheet; null otherwise. */
     val cardClearProgress: CardClearProgress? = null,
+    /**
+     * Copies and moves launched by swipes that have not finished yet (they run on the application
+     * scope, so a folder switch does not end them). The card's choices that end in "safe to unplug"
+     * or in deleting files wait until this is 0: a photo whose copy is still running exists only
+     * on the card.
+     */
+    val pendingTransfers: Int = 0,
     /** Favourite request (`createFavoriteRequest`) for the UI to launch once (`U-17`). */
     val pendingIntentSenderRequest: FavouriteSyncRequest? = null,
     /** Pro mode on? The settings above are already the effective (gated) values. */
@@ -157,8 +166,8 @@ data class PhoneModeUiState(
      */
     val collectionLabel: String get() = selectionSubfolderName
 
-    /** Delete all is offered once the scan has finished: a count taken mid-scan would be too small. */
-    val cardClearReady: Boolean get() = !isDiscovering && !isLoading && allImages.isNotEmpty()
+    /** Delete all is offered once the scan has finished (a count taken mid-scan would be too small) and no copy or move is still running. */
+    val cardClearReady: Boolean get() = !isDiscovering && !isLoading && allImages.isNotEmpty() && pendingTransfers == 0
 
     /**
      * The format filter that hides every photo of the open folder, or null. The landing then says
@@ -203,12 +212,12 @@ val PhoneModeUiState.canRevert: Boolean
     get() = pendingDelete != null || undoStack.isNotEmpty()
 
 /**
- * Set of image URIs that have a RAW companion in [PhoneModeUiState.allImages] (`U-12`). Linear in
- * the folder size, but still a pass over every photo: the UI remembers it per pair of lists
- * rather than reading it on every recomposition.
+ * Set of image URIs that have a RAW companion in [PhoneModeUiState.allImages] (`U-12`). A pass over
+ * every photo: the UI remembers it per unfiltered list. It does not depend on
+ * [PhoneModeUiState.images], which every swipe replaces (the EXIF of a neighbour lands in it).
  */
 val PhoneModeUiState.rawCompanionUris: Set<String>
-    get() = RelatedFiles.rawCompanionUris(images, allImages)
+    get() = RelatedFiles.rawCompanionUris(allImages, allImages)
 
 /** Set of recent-path URIs whose removable volume is currently unmounted (`U-09`, `U-14a`). */
 val PhoneModeUiState.unmountedRecentUris: Set<String>

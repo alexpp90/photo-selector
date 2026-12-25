@@ -22,11 +22,11 @@
     </file>
     <file name="src/com/photoselectortoolbox/data/metadata/SafRatingWriter.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="403" column="57" source="standard:multiline-if-else" />
-        <error line="404" column="18" source="standard:multiline-if-else" />
+        <error line="409" column="57" source="standard:multiline-if-else" />
+        <error line="410" column="18" source="standard:multiline-if-else" />
     </file>
     <file name="src/com/photoselectortoolbox/data/model/ImageItem.kt">
-        <error line="43" column="16" source="standard:multiline-if-else" />
+        <error line="48" column="16" source="standard:multiline-if-else" />
     </file>
     <file name="src/com/photoselectortoolbox/data/repository/CacheRepository.kt">
         <error line="17" column="5" source="standard:spacing-between-declarations-with-comments" />
@@ -282,15 +282,13 @@
         <error line="35" column="1" source="standard:no-unused-imports" />
         <error line="37" column="1" source="standard:no-unused-imports" />
         <error line="41" column="1" source="standard:no-unused-imports" />
-        <error line="86" column="1" source="standard:no-unused-imports" />
-        <error line="91" column="1" source="standard:no-unused-imports" />
-        <error line="97" column="1" source="standard:no-unused-imports" />
-        <error line="100" column="1" source="standard:no-unused-imports" />
-        <error line="103" column="1" source="standard:no-unused-imports" />
-        <error line="106" column="1" source="standard:no-unused-imports" />
-        <error line="113" column="1" source="standard:no-unused-imports" />
-        <error line="808" column="1" source="standard:indent" />
-        <error line="809" column="1" source="standard:indent" />
+        <error line="87" column="1" source="standard:no-unused-imports" />
+        <error line="92" column="1" source="standard:no-unused-imports" />
+        <error line="98" column="1" source="standard:no-unused-imports" />
+        <error line="101" column="1" source="standard:no-unused-imports" />
+        <error line="104" column="1" source="standard:no-unused-imports" />
+        <error line="107" column="1" source="standard:no-unused-imports" />
+        <error line="114" column="1" source="standard:no-unused-imports" />
         <error line="810" column="1" source="standard:indent" />
         <error line="811" column="1" source="standard:indent" />
         <error line="812" column="1" source="standard:indent" />
@@ -315,8 +313,8 @@
         <error line="831" column="1" source="standard:indent" />
         <error line="832" column="1" source="standard:indent" />
         <error line="833" column="1" source="standard:indent" />
-        <error line="848" column="1" source="standard:indent" />
-        <error line="849" column="1" source="standard:indent" />
+        <error line="834" column="1" source="standard:indent" />
+        <error line="835" column="1" source="standard:indent" />
         <error line="850" column="1" source="standard:indent" />
         <error line="851" column="1" source="standard:indent" />
         <error line="852" column="1" source="standard:indent" />
@@ -356,8 +354,8 @@
         <error line="886" column="1" source="standard:indent" />
         <error line="887" column="1" source="standard:indent" />
         <error line="888" column="1" source="standard:indent" />
-        <error line="932" column="1" source="standard:indent" />
-        <error line="933" column="1" source="standard:indent" />
+        <error line="889" column="1" source="standard:indent" />
+        <error line="890" column="1" source="standard:indent" />
         <error line="934" column="1" source="standard:indent" />
         <error line="935" column="1" source="standard:indent" />
         <error line="936" column="1" source="standard:indent" />
@@ -379,6 +377,8 @@
         <error line="952" column="1" source="standard:indent" />
         <error line="953" column="1" source="standard:indent" />
         <error line="954" column="1" source="standard:indent" />
+        <error line="955" column="1" source="standard:indent" />
+        <error line="956" column="1" source="standard:indent" />
     </file>
     <file name="src/com/photoselectortoolbox/ui/inspect/LearnBack.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -602,7 +602,7 @@
         <error line="23" column="1" source="standard:no-unused-imports" />
         <error line="26" column="1" source="standard:no-unused-imports" />
         <error line="35" column="1" source="standard:no-unused-imports" />
-        <error line="932" column="1" source="standard:no-consecutive-blank-lines" />
+        <error line="947" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="src/com/photoselectortoolbox/ui/selector/SelectorSidebar.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -853,18 +853,17 @@
         <error line="103" column="1" source="standard:no-unused-imports" />
         <error line="104" column="1" source="standard:no-unused-imports" />
         <error line="105" column="1" source="standard:no-unused-imports" />
-        <error line="334" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="336" column="5" source="standard:spacing-between-declarations-with-comments" />
     </file>
     <file name="src/com/photoselectortoolbox/viewmodel/SelectorViewModel.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="515" column="57" source="standard:multiline-if-else" />
-        <error line="516" column="18" source="standard:multiline-if-else" />
-        <error line="1358" column="57" source="standard:multiline-if-else" />
-        <error line="1359" column="22" source="standard:multiline-if-else" />
-        <error line="1499" column="1" source="standard:indent" />
-        <error line="1500" column="1" source="standard:indent" />
-        <error line="1834" column="41" source="standard:function-literal" />
-        <error line="2082" column="24" source="standard:multiline-if-else" />
+        <error line="516" column="57" source="standard:multiline-if-else" />
+        <error line="517" column="18" source="standard:multiline-if-else" />
+        <error line="1360" column="57" source="standard:multiline-if-else" />
+        <error line="1361" column="22" source="standard:multiline-if-else" />
+        <error line="1497" column="1" source="standard:indent" />
+        <error line="1498" column="1" source="standard:indent" />
+        <error line="1832" column="41" source="standard:function-literal" />
     </file>
     <file name="src/com/photoselectortoolbox/viewmodel/SettingsViewModel.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -890,16 +889,16 @@
     <file name="tests/instrumented/com/photoselectortoolbox/ui/NavigationTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
         <error line="6" column="1" source="standard:no-unused-imports" />
-        <error line="50" column="1" source="standard:indent" />
-        <error line="51" column="1" source="standard:indent" />
-        <error line="70" column="1" source="standard:indent" />
+        <error line="56" column="1" source="standard:indent" />
+        <error line="57" column="1" source="standard:indent" />
         <error line="71" column="1" source="standard:indent" />
-        <error line="97" column="1" source="standard:indent" />
-        <error line="98" column="1" source="standard:indent" />
-        <error line="126" column="1" source="standard:indent" />
-        <error line="127" column="1" source="standard:indent" />
-        <error line="152" column="1" source="standard:indent" />
-        <error line="153" column="1" source="standard:indent" />
+        <error line="72" column="1" source="standard:indent" />
+        <error line="93" column="1" source="standard:indent" />
+        <error line="94" column="1" source="standard:indent" />
+        <error line="117" column="1" source="standard:indent" />
+        <error line="118" column="1" source="standard:indent" />
+        <error line="138" column="1" source="standard:indent" />
+        <error line="139" column="1" source="standard:indent" />
     </file>
     <file name="tests/instrumented/com/photoselectortoolbox/ui/SelectorScreenTest.kt">
         <error line="10" column="1" source="standard:import-ordering" />
@@ -908,10 +907,10 @@
         <error line="786" column="20" source="standard:wrapping" />
         <error line="786" column="43" source="standard:wrapping" />
         <error line="789" column="44" source="standard:wrapping" />
-        <error line="1716" column="11" source="standard:multiline-if-else" />
-        <error line="1831" column="15" source="standard:multiline-if-else" />
-        <error line="1883" column="32" source="standard:wrapping" />
-        <error line="1884" column="34" source="standard:wrapping" />
+        <error line="1717" column="11" source="standard:multiline-if-else" />
+        <error line="1832" column="15" source="standard:multiline-if-else" />
+        <error line="1884" column="32" source="standard:wrapping" />
+        <error line="1885" column="34" source="standard:wrapping" />
     </file>
     <file name="tests/instrumented/com/photoselectortoolbox/ui/WindowGeometryRule.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -927,12 +926,12 @@
     </file>
     <file name="tests/unit/com/photoselectortoolbox/conformance/FormatConformanceTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="122" column="43" source="standard:multiline-loop" />
-        <error line="122" column="67" source="standard:multiline-loop" />
-        <error line="222" column="41" source="standard:multiline-if-else" />
-        <error line="222" column="58" source="standard:multiline-if-else" />
-        <error line="298" column="89" source="standard:multiline-if-else" />
-        <error line="298" column="100" source="standard:multiline-if-else" />
+        <error line="125" column="43" source="standard:multiline-loop" />
+        <error line="125" column="67" source="standard:multiline-loop" />
+        <error line="263" column="41" source="standard:multiline-if-else" />
+        <error line="263" column="58" source="standard:multiline-if-else" />
+        <error line="339" column="89" source="standard:multiline-if-else" />
+        <error line="339" column="100" source="standard:multiline-if-else" />
     </file>
     <file name="tests/unit/com/photoselectortoolbox/data/cache/ScoresDatabaseMigrationTest.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -1394,7 +1393,6 @@
         <error line="21" column="1" source="standard:no-unused-imports" />
         <error line="45" column="1" source="standard:no-unused-imports" />
         <error line="1073" column="1" source="standard:indent" />
-        <error line="2039" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
     <file name="tests/unit/com/photoselectortoolbox/viewmodel/SessionTallyTest.kt">
         <error line="90" column="22" source="standard:wrapping" />

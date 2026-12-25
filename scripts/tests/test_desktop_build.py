@@ -12,6 +12,7 @@ import io
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -90,6 +91,28 @@ class CommandLineTest(unittest.TestCase):
         setup.assert_called_once()
         pyinstaller = [c for c in run.call_args_list if "pyinstaller" in c.args[0]]
         self.assertEqual(len(pyinstaller), 2)
+
+
+class ExifToolArchiveTest(unittest.TestCase):
+    """The build ships what it downloads, so every archive has a pinned checksum."""
+
+    def test_every_archive_has_a_checksum(self):
+        self.assertEqual(set(build.EXIFTOOL_SHA256), {
+            f"Image-ExifTool-{build.EXIFTOOL_VERSION}.tar.gz",
+            f"exiftool-{build.EXIFTOOL_VERSION}_64.zip",
+        })
+        for name, checksum in build.EXIFTOOL_SHA256.items():
+            self.assertRegex(checksum, r"^[0-9a-f]{64}$", name)
+
+    def test_an_archive_with_another_checksum_is_refused_and_removed(self):
+        name = f"exiftool-{build.EXIFTOOL_VERSION}_64.zip"
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / name
+            with mock.patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(b"not ExifTool")), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    self.assertRaises(RuntimeError):
+                build.download_file(f"{build.SF_BASE_URL}/{name}", archive)
+            self.assertFalse(archive.exists())
 
 
 class ReleaseMetadataTest(unittest.TestCase):

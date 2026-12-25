@@ -1,12 +1,14 @@
 package com.phototok.ui.settings
 
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.phototok.ui.components.tapOnlyClickable
@@ -46,6 +50,10 @@ fun SettingsToggleItem(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     icon: ImageVector? = null,
+    /** False while another setting decides the value: the switch shows it and cannot be changed. */
+    enabled: Boolean = true,
+    /** Spoken in place of "On" / "Off", e.g. why a disabled switch is on. */
+    stateDescription: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -53,7 +61,14 @@ fun SettingsToggleItem(
         modifier = Modifier
             .fillMaxWidth()
             // One TalkBack stop: the row is the switch ("Title, on, switch"); the Switch only draws.
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .then(
+                if (stateDescription != null) {
+                    Modifier.semantics { this.stateDescription = stateDescription }
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -61,7 +76,7 @@ fun SettingsToggleItem(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurface,
+                color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
             )
             if (summary != null) {
                 Spacer(modifier = Modifier.height(2.dp))
@@ -78,6 +93,13 @@ fun SettingsToggleItem(
         Switch(
             checked = checked,
             onCheckedChange = null,
+            enabled = enabled,
+            // A lock glyph on the thumb says "set elsewhere" without relying on dimmed colours.
+            thumbContent = if (!enabled && checked) {
+                { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+            } else {
+                null
+            },
             colors = SwitchDefaults.colors(
                 checkedThumbColor = colors.onPrimary,
                 checkedTrackColor = colors.primary,
@@ -186,8 +208,9 @@ fun <T> SettingsRadioGroup(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .selectable(selected = selected == value, role = Role.RadioButton, onClick = { onSelect(value) })
-                    .padding(vertical = 4.dp),
+                    // A 48 dp row: the 24 dp radio plus a line of text made rows about 32 dp tall.
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = selected == value, role = Role.RadioButton, onClick = { onSelect(value) }),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(
@@ -236,7 +259,7 @@ fun SettingsSection(
                 )
             }
             Text(
-                text = title.uppercase(),
+                text = title.uppercase(Locale.current.platformLocale),
                 style = MaterialTheme.typography.labelLarge,
                 color = colors.primary,
                 letterSpacing = MaterialTheme.typography.labelLarge.letterSpacing,

@@ -55,21 +55,27 @@ object ScaleConditions {
     /**
      * Best of [RUNS] timings, in nanoseconds, of the action [prepare] returns for [n] items, after
      * [WARM_UPS] untimed runs. [prepare] is not timed: it builds the fixture and returns the one
-     * operation to time, and is called afresh for every run.
+     * operation to time, and is called afresh for every action. One timing is the mean of [actions]
+     * actions in a row, so that the best run of a short action is not simply the one the machine
+     * happened to leave alone (see [assertGrowth]).
      */
-    fun bestNanos(n: Int, prepare: (Int) -> () -> Unit): Long {
-        repeat(WARM_UPS) { prepare(n)() }
-        return (1..RUNS).minOf {
+    fun bestNanos(n: Int, actions: Int = 1, prepare: (Int) -> () -> Unit): Long {
+        fun timed(): Long = (1..actions).sumOf {
             val action = prepare(n)
             val t0 = System.nanoTime()
             action()
             System.nanoTime() - t0
-        }
+        } / actions
+        repeat(WARM_UPS) { timed() }
+        return (1..RUNS).minOf { timed() }
     }
 
     /**
      * The growth check of the contract: times the operation at [baseN] and at `factor × baseN`
      * and fails when the ratio exceeds [maxRatio] in every one of [ATTEMPTS] measurements.
+     * A timing at [baseN] covers `factor` actions, about as much work as one action at
+     * `factor × baseN`: on a loaded machine a 10 ms window is often undisturbed and an 85 ms one
+     * hardly ever, and linear work then measured x8.24 at best (CI, 2026-12-22).
      * Returns the ratio that passed (printed with [what] for the record).
      */
     fun assertGrowth(what: String, prepare: (Int) -> () -> Unit): Double {
@@ -82,8 +88,8 @@ object ScaleConditions {
         var small = Long.MAX_VALUE
         var large = Long.MAX_VALUE
         repeat(ATTEMPTS) {
-            small = minOf(small, bestNanos(n, prepare).coerceAtLeast(FLOOR_NANOS))
-            large = minOf(large, bestNanos(big, prepare).coerceAtLeast(FLOOR_NANOS))
+            small = minOf(small, bestNanos(n, actions = growthFactor, prepare).coerceAtLeast(FLOOR_NANOS))
+            large = minOf(large, bestNanos(big, prepare = prepare).coerceAtLeast(FLOOR_NANOS))
             val ratio = large.toDouble() / small
             ratios += ratio
             println("Scale growth [$what]: N=$n ${small / 1_000_000.0} ms, ${growthFactor}N=$big ${large / 1_000_000.0} ms, ratio %.2f".format(java.util.Locale.ROOT, ratio))
@@ -95,5 +101,36 @@ object ScaleConditions {
             false,
         )
         return ratios.last()
+    }
+
+    /**
+     * The growth check for work that can be counted: [count] returns the elements read for a folder
+     * of n photos ([CountingList]), and the reads at `factor × baseN` may be at most [maxRatio]
+     * times those at [baseN]. Prefer it to [assertGrowth] for a pure function of a list: a count is
+     * the same on every machine, while a linear pass was timed at x9.2 in three attempts out of
+     * three (CI, 2026-12-23), probably because only the small folder fits the processor cache.
+     */
+    fun assertReadGrowth(what: String, count: (Int) -> Long) {
+        val small = count(baseN)
+        val large = count(baseN * growthFactor)
+        assertTrue("$what reads no photo: the check would prove nothing", small > 0)
+        val ratio = large.toDouble() / small
+        println("Read growth [$what]: N=$baseN $small reads, ${growthFactor}N $large reads, ratio %.2f".format(java.util.Locale.ROOT, ratio))
+        assertTrue(
+            "$what grows faster than linear: reads(${growthFactor}N)/reads(N) = $large/$small = $ratio > $maxRatio " +
+                "(N = $baseN, testdata/conditions/conditions.json)",
+            ratio <= maxRatio,
+        )
+    }
+
+    /** A read-only view of [items] that counts every element read from it, by index or by iteration. */
+    class CountingList<T>(private val items: List<T>) : AbstractList<T>() {
+        var reads = 0L
+            private set
+        override val size: Int get() = items.size
+        override fun get(index: Int): T {
+            reads++
+            return items[index]
+        }
     }
 }

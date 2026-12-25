@@ -189,8 +189,19 @@ fun SelectorScreen(
     // typing `1` into its field would maximise a frame. So is the Sort menu: its
     // popup is a window of its own, but a key that reaches the selector while it
     // is up must not file a photo behind it.
-    val sheetOpen = showScanConfig || guideOpen || jumpOpen || sortMenuOpen ||
-        uiState.showDeleteConfirmation || uiState.uncompletedDeletionsPrompt != null
+    val layers = SelectorLayers(
+        scanSheet = showScanConfig,
+        fullscreen = showFullscreen,
+        moreMenu = showMenu,
+        guide = guideOpen,
+        goToPhoto = jumpOpen,
+        sortMenu = sortMenuOpen,
+        contextMenu = contextMenuAt != null,
+        deleteConfirmation = uiState.showDeleteConfirmation,
+        cloudScanConfirmation = uiState.showCloudScanConfirmation,
+        uncompletedDeletions = uiState.uncompletedDeletionsPrompt != null,
+    )
+    val sheetOpen = layers.sheetOpen
 
     val dismissGuide: () -> Unit = {
         showGuide = false
@@ -201,16 +212,20 @@ fun SelectorScreen(
     // (through `handleSelectorKey`) and so does system Back (the `BackHandler` below), so the
     // two cannot drift apart: one press, one layer, topmost first.
     val closeTopLayer: () -> Unit = {
-        when {
-            jumpOpen -> showJump = false
-            sortMenuOpen -> showSortMenu = false
-            showFullscreen -> showFullscreen = false
-            contextMenuAt != null -> contextMenuAt = null
-            showScanConfig -> showScanConfig = false
-            guideOpen -> dismissGuide()
-            uiState.showDeleteConfirmation -> viewModel.dismissDeleteConfirmation()
-            uiState.uncompletedDeletionsPrompt != null -> viewModel.keepUncompletedDeletions()
-            uiState.maximisedFrame != null -> if (maximisedZoom.isZoomed) maximisedZoom.reset() else viewModel.clearMaximised()
+        when (layers.topmost()) {
+            SelectorLayer.GO_TO_PHOTO -> showJump = false
+            SelectorLayer.SORT_MENU -> showSortMenu = false
+            SelectorLayer.MORE_MENU -> showMenu = false
+            SelectorLayer.FULLSCREEN -> showFullscreen = false
+            SelectorLayer.CONTEXT_MENU -> contextMenuAt = null
+            SelectorLayer.SCAN_SHEET -> showScanConfig = false
+            SelectorLayer.GUIDE -> dismissGuide()
+            SelectorLayer.DELETE_CONFIRMATION -> viewModel.dismissDeleteConfirmation()
+            SelectorLayer.CLOUD_SCAN_CONFIRMATION -> viewModel.dismissCloudScanConfirmation()
+            SelectorLayer.UNCOMPLETED_DELETIONS -> viewModel.keepUncompletedDeletions()
+            null -> if (uiState.maximisedFrame != null) {
+                if (maximisedZoom.isZoomed) maximisedZoom.reset() else viewModel.clearMaximised()
+            }
         }
     }
 
@@ -296,8 +311,7 @@ fun SelectorScreen(
     // The guide is drawn in this window, so it does not take focus away: the selector keeps it,
     // and Esc reaches `handleSelectorKey` even when the guide opened by itself at first launch
     // (before this, nothing had asked for focus yet and Esc went nowhere).
-    val windowOverlayOpen = showScanConfig || showFullscreen || jumpOpen || sortMenuOpen || contextMenuAt != null ||
-        uiState.showDeleteConfirmation || uiState.uncompletedDeletionsPrompt != null
+    val windowOverlayOpen = layers.windowOverlayOpen
     // Keys stay live while there is something to undo, so Ctrl+Z works on the Done card too.
     val keysLive = uiState.images.isNotEmpty() || uiState.undoHistory.isNotEmpty()
     LaunchedEffect(keysLive, windowFocused, windowOverlayOpen) {
@@ -859,7 +873,8 @@ internal fun handleSelectorKey(
         return false
     }
 
-    if (sheetOpen) return false
+    // The fullscreen viewer and the context menu take every key too: Delete must not act behind them.
+    if (sheetOpen || contextMenuOpen || fullscreenOpen) return false
 
     if (ctrlOrMetaPressed) {
         if (key == Key.Z) {

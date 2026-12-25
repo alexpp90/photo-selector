@@ -30,6 +30,9 @@ object ScaleConditions {
     val growthFactor: Int get() = number("\"growth_check\"[\\s\\S]*?\"factor\"\\s*:\\s*(\\d+)").toInt()
     val maxRatio: Double get() = number("\"growth_check\"[\\s\\S]*?\"max_ratio\"\\s*:\\s*([\\d.]+)")
 
+    /** The limit for user events in a folder that stays the same: one swipe costs the same in any folder. */
+    val perEventMaxRatio: Double get() = number("\"growth_check\"[\\s\\S]*?\"per_event_max_ratio\"\\s*:\\s*([\\d.]+)")
+
     /** N of the growth check: `pr / factor` (2,500). */
     val baseN: Int get() = prPhotos / growthFactor
 

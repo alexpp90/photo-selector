@@ -1,6 +1,7 @@
 package com.phototok.viewmodel
 
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import com.photoselector.core.Requirement
 import com.photoselector.core.model.ExifData
 import com.phototok.data.model.FolderLookup
@@ -12,15 +13,18 @@ import com.phototok.data.repository.SettingsRepository
 import com.phototok.data.source.FileOperationResult
 import com.phototok.data.source.SelectionListing
 import com.phototok.domain.FeedOrderMode
+import com.phototok.domain.FileTypeFilter
 import com.phototok.domain.FolderScanInfo
 import com.phototok.domain.PhoneFeedOrdering
 import com.phototok.testsupport.ScaleConditions
+import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -30,6 +34,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -70,7 +75,27 @@ class FeedScaleTest {
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
-    @After fun tearDown() = Dispatchers.resetMain()
+    @After
+    fun tearDown() {
+        closeAll()
+        Dispatchers.resetMain()
+    }
+
+    /** What the running measurement opened; see [closeAll]. */
+    private val openScopes = ArrayList<CoroutineScope>()
+
+    /**
+     * End every view model opened so far and let go of its folder of up to 10,000 photos. MockK keeps
+     * each recorded call for the life of the JVM, and the continuation of a suspending call holds the
+     * view model: dozens of folders filled the heap and later tests ran out of memory. An open view
+     * model would also answer the next change of [sourceSettings] inside another one's timing.
+     */
+    private fun closeAll() {
+        openScopes.forEach { it.cancel() }
+        openScopes.clear()
+        idle()
+        clearAllMocks() // clearing only the settings mocks leaves the mocks they returned: 370 MB instead of 77
+    }
 
     /**
      * [readsSuspend]: a header read yields as the suspension on I/O does, so a dimension pass and
@@ -145,8 +170,8 @@ class FeedScaleTest {
         }
     }
 
-    private fun settingsRepository(): SettingsRepository = mockk(relaxed = true) {
-        every { phoneSettings } returns MutableStateFlow(PhoneSettings())
+    private fun settingsRepository(pro: Boolean): SettingsRepository = mockk(relaxed = true) {
+        every { phoneSettings } returns MutableStateFlow(PhoneSettings(proMode = pro))
         every { phoneCollectionUri } returns MutableStateFlow(null)
         every { phoneLeftSwipeUri } returns MutableStateFlow(null)
         every { lastFolderUri } returns MutableStateFlow(null)
@@ -157,10 +182,18 @@ class FeedScaleTest {
         coEvery { getFolderScanInfo(any()) } returns FolderScanInfo(0L, 0)
     }
 
-    private fun viewModel(all: List<ImageItem>, order: FeedOrderMode, readsSuspend: Boolean = true): PhoneModeViewModel {
-        sourceSettings.value = SourceSettings(feedOrderMode = order)
-        return PhoneModeViewModel(FakeRepository(all, readsSuspend), settingsRepository(), CoroutineScope(dispatcher))
-            .also { idle() }
+    private fun viewModel(
+        all: List<ImageItem>,
+        order: FeedOrderMode,
+        readsSuspend: Boolean = true,
+        proFilter: FileTypeFilter? = null,
+    ): PhoneModeViewModel {
+        sourceSettings.value = SourceSettings(feedOrderMode = order, fileTypeFilter = proFilter ?: FileTypeFilter.ONE_PER_SHOT)
+        val appScope = CoroutineScope(dispatcher)
+        return PhoneModeViewModel(FakeRepository(all, readsSuspend), settingsRepository(pro = proFilter != null), appScope).also {
+            openScopes += listOf(it.viewModelScope, appScope)
+            idle()
+        }
     }
 
     private fun PhoneModeViewModel.openFolder(): PhoneModeViewModel {
@@ -172,22 +205,35 @@ class FeedScaleTest {
 
     private fun opened(all: List<ImageItem>, order: FeedOrderMode) = viewModel(all, order).openFolder()
 
-    /** Best of 3 timings of [op] after 2 warm-ups, each on a fresh [setup] that is not timed. */
-    private fun <T> bestNanos(setup: () -> T, op: (T) -> Unit): Long {
-        repeat(2) { op(setup()) }
-        return (1..3).minOf {
+    /**
+     * Best of 3 timings of [op] after 2 warm-ups, each on a fresh [setup] that is not timed. One
+     * timing is the mean of [actions] in a row.
+     */
+    private fun <T> bestNanos(actions: Int, setup: () -> T, op: (T) -> Unit): Long {
+        fun timed(): Long = (1..actions).sumOf {
             val subject = setup()
             val t0 = System.nanoTime()
             op(subject)
-            System.nanoTime() - t0
-        }
+            (System.nanoTime() - t0).also { closeAll() }
+        } / actions
+        repeat(2) { timed() }
+        return (1..3).minOf { timed() }
     }
 
     /**
      * The growth rule of the contract for [op] at N and 4N. A ratio over the limit is measured once
      * more before the test fails: a concurrent build can stall one series, a quadratic cost fails both.
+     * [actionsAtN] at N take about as long as one at 4N: the best of a few short timings is often an
+     * undisturbed one, the best of a few long ones hardly ever, and that alone raised the ratio past 8.
      */
-    private fun <T> assertGrowth(what: String, setup: (List<ImageItem>) -> T, op: (T) -> Unit) {
+    private fun <T> assertGrowth(
+        what: String,
+        setup: (List<ImageItem>) -> T,
+        limit: Double = ScaleConditions.maxRatio,
+        minAttempts: Int = 1,
+        actionsAtN: Int = ScaleConditions.growthFactor,
+        op: (T) -> Unit,
+    ) {
         val small = photos(ScaleConditions.baseN)
         val large = photos(ScaleConditions.prPhotos)
         // The best time per size across attempts, never the best ratio: a noisy N series lowers
@@ -197,16 +243,24 @@ class FeedScaleTest {
         var tSmall = Long.MAX_VALUE
         var tLarge = Long.MAX_VALUE
         for (attempt in 1..3) {
-            tSmall = minOf(tSmall, bestNanos({ setup(small) }, op))
-            tLarge = minOf(tLarge, bestNanos({ setup(large) }, op))
+            tSmall = minOf(tSmall, bestNanos(actionsAtN, { setup(small) }, op))
+            tLarge = minOf(tLarge, bestNanos(1, { setup(large) }, op))
             ratio = tLarge.toDouble() / maxOf(tSmall, FLOOR_NANOS)
             report = "$what: N=${small.size} ${"%.1f".format(tSmall / 1e6)} ms, " +
                 "4N=${large.size} ${"%.1f".format(tLarge / 1e6)} ms, ratio ${"%.2f".format(ratio)}"
             println("SCALE $report")
-            if (ratio <= ScaleConditions.maxRatio) break
+            if (attempt >= minAttempts && ratio <= limit) break
         }
-        assertTrue("$report, limit ${ScaleConditions.maxRatio}", ratio <= ScaleConditions.maxRatio)
+        assertTrue("$report, limit $limit", ratio <= limit)
     }
+
+    /**
+     * The per-event rule of the contract: a series of [op] in a folder that stays the same takes as
+     * long at 4N as at N. Always measured twice: the first series at N still runs cold, and a slow N
+     * lowers the ratio, which would hide work that grows with the folder.
+     */
+    private fun <T> assertConstantCost(what: String, setup: (List<ImageItem>) -> T, op: (T) -> Unit) =
+        assertGrowth(what, setup, ScaleConditions.perEventMaxRatio, minAttempts = 2, actionsAtN = 1, op)
 
     // ── Time to the full list (REQ-TOK-ARCH.24 budget 3) ──────────────────────────────────
 
@@ -243,22 +297,62 @@ class FeedScaleTest {
     // ── Main-thread time per navigation (REQ-TOK-ARCH.24 budget 2) ────────────────────────
 
     /**
-     * Scale: pr — 100 page settles at the end of the list, each as the pager reports it: the
-     * navigation, then the dwell that marks the photo seen. Each loads the neighbours' EXIF.
+     * 100 page settles at the end of the list, each as the pager reports it: the navigation, then
+     * the dwell that marks the photo seen. Each loads the neighbours' EXIF.
+     */
+    private fun settleLastHundred(vm: PhoneModeViewModel) {
+        val size = vm.uiState.value.images.size
+        for (index in size - 100 until size) {
+            vm.navigateToImage(index)
+            idle()
+            vm.onCardDwelled(vm.uiState.value.images[index])
+            idle()
+        }
+        check(vm.uiState.value.currentIndex == size - 1)
+    }
+
+    /** Scale: pr — one swipe costs the same in a folder of any size (F-TOK-108). */
+    @Test
+    @Requirement("REQ-TOK-ARCH.24")
+    fun `a swipe costs the same in a small and in a large folder`() =
+        assertConstantCost(
+            "100 page settles at the end",
+            { opened(it, FeedOrderMode.NEWEST_FIRST) },
+            ::settleLastHundred,
+        )
+
+    /**
+     * Scale: pr — the same in Pro, where the RAW+JPEG and the filter hint ask about the whole folder
+     * on every swipe until they were shown: this folder has no pairs and matches its filter.
      */
     @Test
     @Requirement("REQ-TOK-ARCH.24")
-    fun `paging at the end of the list grows linearly with the folder`() =
-        assertGrowth("100 page settles at the end", { opened(it, FeedOrderMode.NEWEST_FIRST) }) { vm ->
-            val size = vm.uiState.value.images.size
-            for (index in size - 100 until size) {
-                vm.navigateToImage(index)
-                idle()
-                vm.onCardDwelled(vm.uiState.value.images[index])
-                idle()
-            }
-            check(vm.uiState.value.currentIndex == size - 1)
+    fun `a swipe in Pro costs the same in a small and in a large folder, whatever the filter`() {
+        for (filter in listOf(FileTypeFilter.ALL, FileTypeFilter.JPG)) {
+            assertConstantCost(
+                "100 page settles in Pro, $filter",
+                { photos ->
+                    viewModel(photos, FeedOrderMode.NEWEST_FIRST, proFilter = filter).openFolder().also {
+                        check(it.uiState.value.proMode && it.uiState.value.fileTypeFilter == filter)
+                    }
+                },
+                ::settleLastHundred,
+            )
         }
+    }
+
+    /** The screen keeps its RAW+JPEG marks per unfiltered list, so a swipe must not renew that list. */
+    @Test
+    @Requirement("REQ-TOK-ARCH.24", "REQ-TOK-ARCH.07")
+    fun `a swipe leaves the folder's unfiltered list alone`() {
+        val vm = opened(photos(300), FeedOrderMode.NEWEST_FIRST)
+        val before = vm.uiState.value.allImages
+
+        settleLastHundred(vm)
+
+        assertTrue("the neighbours' EXIF was loaded", vm.uiState.value.images.last().exifData != null)
+        assertSame(before, vm.uiState.value.allImages)
+    }
 
     // ── Done with this card: Delete all (REQ-TOK-FEATURE.15) ──────────────────────────────
 

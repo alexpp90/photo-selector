@@ -127,7 +127,7 @@ class BurstsReachLearnTest {
                 TechniqueFactEntity(p.uri, k, v, 0.9, null, p.fileSize, p.lastModified, TechniqueFactDetector.DETECTOR_VERSION)
             }
         }
-        val learn = LearnViewModel(repo).also { viewModels += it }
+        val learn = LearnViewModel(repo, kotlinx.coroutines.Dispatchers.Unconfined).also { viewModels += it }
         val composition = LearnCompositionViewModel(mockk(relaxed = true)).also { viewModels += it }
         rule.setContent {
             InspectScreen(

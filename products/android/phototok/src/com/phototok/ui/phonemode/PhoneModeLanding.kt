@@ -681,7 +681,7 @@ private fun HiddenByFilterActions(filter: FileTypeFilter, onShowAll: () -> Unit)
                     when (filter) {
                         FileTypeFilter.RAW -> R.string.chip_raw_only
                         FileTypeFilter.JPG -> R.string.chip_jpeg_only
-                        FileTypeFilter.ONE_PER_SHOT -> R.string.chip_pairs_merged
+                        FileTypeFilter.ONE_PER_SHOT -> R.string.chip_one_card
                         FileTypeFilter.ALL -> R.string.chip_both
                     },
                 ),
