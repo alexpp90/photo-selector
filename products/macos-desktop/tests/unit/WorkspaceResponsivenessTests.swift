@@ -74,6 +74,15 @@ struct FocusTripletLayoutTests {
         }
     }
 
+    @Test("REQ-MAC-LAYOUT.02 F-LJ-071: three 3:2 photos fill at least 40 % of the smallest canvas and 45 % of a larger one",
+          arguments: canvases + [CGSize(width: 960, height: 480), CGSize(width: 1432, height: 772), CGSize(width: 1000, height: 1200)])
+    func photosFillTheCanvas(canvas: CGSize) {
+        let layout = FocusTripletLayout(canvas: canvas)
+        let photos = [layout.current, layout.previous, layout.next].map { photoArea($0, layout.caption) }.reduce(0, +)
+        let share = photos / (canvas.width * canvas.height)
+        #expect(share >= (canvas.height < 450 ? 0.40 : 0.45), "photos fill \(share) of \(canvas)")
+    }
+
     @Test("REQ-MAC-LAYOUT.02: a tall window keeps the captions above and below and gives the current photo the full width")
     func tallWindow() {
         let layout = FocusTripletLayout(canvas: CGSize(width: 1000, height: 1200))
