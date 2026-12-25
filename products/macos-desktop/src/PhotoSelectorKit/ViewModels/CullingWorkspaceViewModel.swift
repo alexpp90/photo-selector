@@ -1046,6 +1046,7 @@ public final class CullingWorkspaceViewModel: ObservableObject {
                                 affectedURLs: record.affectedURLs,
                                 trashedPairs: record.trashedPairs,
                                 unremovedSourceURLs: record.unremovedSourceURLs,
+                                memberSourceURLs: record.memberSourceURLs,
                                 previousStatus: stack[idx].previousStatus,
                                 timestamp: record.timestamp
                             )
@@ -1077,6 +1078,7 @@ public final class CullingWorkspaceViewModel: ObservableObject {
                                     originalPrimaryURL: partialMoveRecord.originalPrimaryURL,
                                     affectedURLs: partialMoveRecord.affectedURLs,
                                     unremovedSourceURLs: partialMoveRecord.unremovedSourceURLs,
+                                    memberSourceURLs: partialMoveRecord.memberSourceURLs,
                                     previousStatus: stack[idx].previousStatus,
                                     timestamp: partialMoveRecord.timestamp
                                 )

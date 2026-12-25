@@ -155,10 +155,10 @@ struct CullingActionFeedbackTests {
         let fm = FileManager.default
         switch action {
         case .move:
-            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent(name).path))
+            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent("JPEG").appendingPathComponent(name).path))
             #expect(!fm.fileExists(atPath: env.items[0].url.path))
         case .copy:
-            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent(name).path))
+            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent("JPEG").appendingPathComponent(name).path))
             #expect(fm.fileExists(atPath: env.items[0].url.path))
         case .trash:
             #expect(!fm.fileExists(atPath: env.items[0].url.path))

@@ -41,7 +41,7 @@ struct CompanionChipsView: View {
             if !loader.kinds.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(rows, id: \.self) { row in
-                        HStack(spacing: 4) { ForEach(row, id: \.self, content: chip) }
+                        HStack(spacing: 4) { ForEach(row, id: \.self) { chip($0) } }
                     }
                 }
                 .fixedSize()

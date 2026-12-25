@@ -57,6 +57,9 @@ public struct CullingExecutionRecord: Sendable, Identifiable {
     /// Originals of a partial move that could not be removed: their verified copies are in
     /// `affectedURLs`, and undo deletes those copies instead of restoring them next to the originals.
     public let unremovedSourceURLs: [URL]
+    /// Where every member of a moved bundle was before the move, in the order of the transfer. The
+    /// members can come from two folders (`RAW/` and `JPEG/` of an opened Selection).
+    public let memberSourceURLs: [URL]
     public let previousStatus: PhotoStatus
     public let timestamp: Date
 
@@ -68,6 +71,7 @@ public struct CullingExecutionRecord: Sendable, Identifiable {
         affectedURLs: [URL],
         trashedPairs: [TrashedFilePair] = [],
         unremovedSourceURLs: [URL] = [],
+        memberSourceURLs: [URL] = [],
         previousStatus: PhotoStatus = .candidate,
         timestamp: Date = Date()
     ) {
@@ -78,6 +82,7 @@ public struct CullingExecutionRecord: Sendable, Identifiable {
         self.affectedURLs = affectedURLs
         self.trashedPairs = trashedPairs
         self.unremovedSourceURLs = unremovedSourceURLs
+        self.memberSourceURLs = memberSourceURLs
         self.previousStatus = previousStatus
         self.timestamp = timestamp
     }
@@ -229,11 +234,14 @@ public actor AsyncCullingActor {
                     firstAffectedURL: record.affectedURLs.first
                 )
             }
-            let items: [RestoreItem] = zip(record.affectedURLs, names).map { movedURL, name in
-                let home = SelectionSorting.originalFolder(
-                    ofFileNamed: name, primary: record.originalPrimaryURL, bundleNames: names, fileManager: fileManager
-                )
-                return RestoreItem(sourceURL: movedURL, original: home.appendingPathComponent(name))
+            // A complete move pairs one to one with its recorded sources; a partial one by name.
+            let sources = record.memberSourceURLs
+            let isComplete = sources.count == record.affectedURLs.count
+            var items: [RestoreItem] = []
+            for (index, movedURL) in record.affectedURLs.enumerated() {
+                let source = isComplete ? sources[index] : sources.first { $0.lastPathComponent == names[index] }
+                items.append(RestoreItem(
+                    sourceURL: movedURL, original: source ?? originalDir.appendingPathComponent(names[index])))
             }
             // A partial move left some originals in place (D-3): deleting the copy is the undo for
             // those members — restoring it would put a "-2" duplicate next to the original. Only a
@@ -359,12 +367,15 @@ public actor AsyncCullingActor {
 
         let affectedURLs: [URL]
         var trashedPairs: [TrashedFilePair] = []
+        var memberSources: [URL] = []
 
         switch job.actionType {
         case .move:
             guard let root = job.rootURL else {
                 throw FileCullingError.directoryCreationFailed(job.primaryURL, "Missing root directory")
             }
+            memberSources = cullingManager.findCompanionFiles(for: job.primaryURL)
+                .filter { fileManager.fileExists(atPath: $0.path) }
             do {
                 affectedURLs = try cullingManager.moveToSelection(
                     photoURL: job.primaryURL,
@@ -382,6 +393,7 @@ public actor AsyncCullingActor {
                     originalPrimaryURL: job.primaryURL,
                     affectedURLs: destinations,
                     unremovedSourceURLs: unremovedSources,
+                    memberSourceURLs: memberSources,
                     previousStatus: .candidate,
                     timestamp: Date()
                 )
@@ -441,6 +453,7 @@ public actor AsyncCullingActor {
             originalPrimaryURL: job.primaryURL,
             affectedURLs: affectedURLs,
             trashedPairs: trashedPairs,
+            memberSourceURLs: memberSources,
             previousStatus: .candidate,
             timestamp: Date()
         )
@@ -517,6 +530,13 @@ public actor AsyncCullingActor {
 
         var restoredURLs: [URL] = []
         for entry in resolvedDestinations {
+            // An emptied RAW/ or JPEG/ may have been removed since. Only those are created again,
+            // never the folder of a card that is no longer there.
+            let folder = entry.destinationURL.deletingLastPathComponent()
+            if !fileManager.fileExists(atPath: folder.path),
+               SelectionSorting.sortedSelection(containing: folder, fileManager: fileManager) != nil {
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: false)
+            }
             try cullingManager.moveVerified(at: entry.sourceURL, to: entry.destinationURL)
             restoredURLs.append(entry.destinationURL)
         }

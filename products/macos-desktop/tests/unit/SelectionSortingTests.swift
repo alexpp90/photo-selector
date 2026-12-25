@@ -163,6 +163,30 @@ struct SelectionSortingTests {
         #expect(files(in: selection) == before)
     }
 
+    @Test("REQ-MAC-CULL.10: a hand-placed sidecar, even one named like another, moves out and comes back to its own folder")
+    func moveOutKeepsEachOrigin() async throws {
+        let (root, selection) = try makeSortedSelection()
+        defer { try? fm.removeItem(at: root) }
+        for path in ["RAW/A.xmp", "JPEG/A.xmp", "JPEG/A-Edit.tif"] {
+            try Data(path.utf8).write(to: selection.appendingPathComponent(path))
+        }
+        let before = files(in: selection)
+        let elsewhere = root.appendingPathComponent("SSD", isDirectory: true)
+        try fm.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let actor = AsyncCullingActor()
+        let job = CullingJob(
+            photoID: UUID(), actionType: .move, primaryURL: selection.appendingPathComponent("RAW/A.ARW"), rootURL: elsewhere,
+            separatesRawAndJpeg: true)
+        let record = try #require(try await actor.enqueue(job))
+        #expect(files(in: elsewhere).count == 5, "nothing is lost to the shared name")
+        try fm.removeItem(at: selection.appendingPathComponent("RAW/B.ARW"))
+        _ = try await actor.undo(record: record)
+        #expect(files(in: selection) == before.subtracting(["RAW/B.ARW"]))
+        for path in ["RAW/A.xmp", "JPEG/A.xmp"] {
+            #expect(try String(contentsOf: selection.appendingPathComponent(path), encoding: .utf8) == path)
+        }
+    }
+
     @Test("REQ-MAC-CULL.10: RAW and JPEG folders on a card, outside a Selection, are not paired")
     func plainFoldersAreLeftAlone() throws {
         let root = try makeFolder([])

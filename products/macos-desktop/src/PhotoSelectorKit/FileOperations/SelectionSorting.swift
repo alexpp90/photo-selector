@@ -54,18 +54,4 @@ public enum SelectionSorting {
         var isDirectory: ObjCBool = false
         return fileManager.fileExists(atPath: sibling.path, isDirectory: &isDirectory) && isDirectory.boolValue ? sibling : nil
     }
-
-    /// Where a member of a moved bundle came from: the folder of its primary photo, except that a
-    /// bundle taken out of a sorted Selection goes back to `RAW/` and `JPEG/`.
-    static func originalFolder(
-        ofFileNamed name: String, primary: URL, bundleNames: [String], fileManager: FileManager = .default
-    ) -> URL {
-        let folder = primary.deletingLastPathComponent()
-        guard name != primary.lastPathComponent, siblingFolder(of: folder, fileManager: fileManager) != nil,
-              let selection = sortedSelection(containing: folder, fileManager: fileManager)
-        else { return folder }
-        let bundle = bundleNames.map { folder.appendingPathComponent($0) }
-        guard let sub = subfolder(for: folder.appendingPathComponent(name), primary: primary, bundle: bundle) else { return folder }
-        return selection.appendingPathComponent(sub, isDirectory: true)
-    }
 }

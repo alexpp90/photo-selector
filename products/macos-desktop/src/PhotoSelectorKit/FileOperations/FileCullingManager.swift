@@ -258,8 +258,9 @@ public final class FileCullingManager: @unchecked Sendable {
             }
         }
 
-        // Return primary first, then companions sorted alphabetically
-        let others = companions.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        // Primary first, then companions by name; the path decides between two of one name (one in
+        // `RAW/`, one in `JPEG/`), so every call lists them in the same order.
+        let others = companions.sorted { ($0.lastPathComponent, $0.path) < ($1.lastPathComponent, $1.path) }
         return [photoURL] + others
     }
 
@@ -339,9 +340,9 @@ public final class FileCullingManager: @unchecked Sendable {
         }
 
         guard hasCollision else {
-            return initialItems.map {
+            return withoutSharedDestinations(initialItems.map {
                 (source: $0.source, destination: $0.unsuffixedDestination, isSelfTransfer: $0.isSelfTransfer)
-            }
+            })
         }
 
         var suffix = 2
@@ -362,7 +363,7 @@ public final class FileCullingManager: @unchecked Sendable {
             suffix += 1
         }
 
-        return initialItems.map { item in
+        return withoutSharedDestinations(initialItems.map { item in
             if item.isSelfTransfer {
                 return (source: item.source, destination: item.unsuffixedDestination, isSelfTransfer: true)
             }
@@ -373,6 +374,27 @@ public final class FileCullingManager: @unchecked Sendable {
             )
             let dest = folder(for: item.source).appendingPathComponent(suffixedName)
             return (source: item.source, destination: dest, isSelfTransfer: false)
+        })
+    }
+
+    /// Two members can carry one name when they come from `RAW/` and `JPEG/` of an opened Selection
+    /// (an `A.xmp` in each). The second gets its own numeric suffix, or the transfer could never run.
+    private func withoutSharedDestinations(
+        _ plan: [(source: URL, destination: URL, isSelfTransfer: Bool)]
+    ) -> [(source: URL, destination: URL, isSelfTransfer: Bool)] {
+        var taken = Set<String>()
+        return plan.map { item in
+            var destination = item.destination
+            var suffix = 2
+            while taken.contains(destination.path.lowercased())
+                || (destination != item.destination && fileManager.fileExists(atPath: destination.path)) {
+                let name = item.destination.lastPathComponent as NSString
+                destination = item.destination.deletingLastPathComponent()
+                    .appendingPathComponent("\(name.deletingPathExtension)-\(suffix).\(name.pathExtension)")
+                suffix += 1
+            }
+            taken.insert(destination.path.lowercased())
+            return (source: item.source, destination: destination, isSelfTransfer: item.isSelfTransfer)
         }
     }
 
