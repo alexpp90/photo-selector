@@ -339,8 +339,8 @@ struct CullingDestinationTests {
             if vm.cardCullSummary.inFlightCount == 0 { break }
             try await Task.sleep(nanoseconds: 25_000_000)
         }
-        #expect(FileManager.default.fileExists(atPath: card.appendingPathComponent("Selection/IMG_0001.JPG").path))
-        #expect(!FileManager.default.fileExists(atPath: ssd.appendingPathComponent("Selection/IMG_0001.JPG").path))
+        #expect(FileManager.default.fileExists(atPath: card.appendingPathComponent("Selection/JPEG/IMG_0001.JPG").path))
+        #expect(!FileManager.default.fileExists(atPath: ssd.appendingPathComponent("Selection").path))
     }
 
     @Test("cullCurrentPhoto refuses Move and Copy into an unreachable custom folder and creates nothing")

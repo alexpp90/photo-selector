@@ -5,7 +5,7 @@ import Foundation
 /// An undo whose files cannot be moved back out of `Selection/`.
 private final class UnrestorableFileManager: FileManager, @unchecked Sendable {
     override func moveItem(at srcURL: URL, to dstURL: URL) throws {
-        if srcURL.deletingLastPathComponent().lastPathComponent == "Selection" {
+        if srcURL.pathComponents.contains("Selection") {
             throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError, userInfo: [
                 NSLocalizedDescriptionKey: "The volume went away"
             ])

@@ -89,4 +89,13 @@ public struct ExifData: Sendable, Codable, Equatable, Hashable {
         if let fl = formattedFocalLengthOrNil { parts.append(fl) }
         return parts.isEmpty ? "No EXIF" : parts.joined(separator: " · ")
     }
+
+    /// `formattedSummary` on two short lines for a narrow column: "1/2000s · f/2.8", "ISO 400 · 35mm".
+    public var summaryLines: [String] {
+        let lines = [
+            [formattedShutterSpeedOrNil, formattedApertureOrNil],
+            [formattedISOOrNil, formattedFocalLengthOrNil],
+        ].map { $0.compactMap { $0 }.joined(separator: " · ") }.filter { !$0.isEmpty }
+        return lines.isEmpty ? ["No EXIF"] : lines
+    }
 }
