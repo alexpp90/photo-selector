@@ -331,7 +331,7 @@ struct AdversarialM3CullingStressTests {
 
         // Verify original file exists on disk and payload is intact
         let originalExists = FileManager.default.fileExists(atPath: originalURL.path)
-        let selURL = root.appendingPathComponent("Selection").appendingPathComponent("PHOTO_INFLIGHT_MOVE.JPG")
+        let selURL = root.appendingPathComponent("Selection/JPEG").appendingPathComponent("PHOTO_INFLIGHT_MOVE.JPG")
         let inSelection = FileManager.default.fileExists(atPath: selURL.path)
         print("DIAGNOSTIC: originalExists=\(originalExists), inSelection=\(inSelection)")
         #expect(originalExists, "CRITICAL DATA LOSS: Original file missing after in-flight move undo!")
@@ -360,7 +360,7 @@ struct AdversarialM3CullingStressTests {
 
         try? await Task.sleep(nanoseconds: 250_000_000)
 
-        let selURL = root.appendingPathComponent("Selection").appendingPathComponent("PHOTO_ORPHAN.JPG")
+        let selURL = root.appendingPathComponent("Selection/JPEG").appendingPathComponent("PHOTO_ORPHAN.JPG")
         let inSelection = FileManager.default.fileExists(atPath: selURL.path)
         print("DIAGNOSTIC COPY: originalExists=\(FileManager.default.fileExists(atPath: originalURL.path)), inSelection=\(inSelection)")
         #expect(!inSelection, "ORPHANED COPY: File was copied to Selection/ and not cleaned up on in-flight undo!")

@@ -15,6 +15,8 @@ public struct CullingJob: Sendable, Identifiable {
     public let primaryURL: URL
     public let rootURL: URL?
     public let destinationFolderName: String
+    /// File into `RAW/` and `JPEG/` inside the Selection folder. Read for `.move` and `.copy`.
+    public let separatesRawAndJpeg: Bool
     /// Set when Delete is to put the photo in this folder (the Rejected folder of the culled
     /// folder) instead of the macOS Trash (decision #20 of 2026-11-12). Only read for `.trash`.
     public let rejectsFolder: URL?
@@ -27,6 +29,7 @@ public struct CullingJob: Sendable, Identifiable {
         primaryURL: URL,
         rootURL: URL?,
         destinationFolderName: String = AppSettingsDefaults.cullingDestinationFolderName,
+        separatesRawAndJpeg: Bool = false,
         rejectsFolder: URL? = nil,
         timestamp: Date = Date()
     ) {
@@ -36,6 +39,7 @@ public struct CullingJob: Sendable, Identifiable {
         self.primaryURL = primaryURL
         self.rootURL = rootURL
         self.destinationFolderName = destinationFolderName
+        self.separatesRawAndJpeg = separatesRawAndJpeg
         self.rejectsFolder = rejectsFolder
         self.timestamp = timestamp
     }
@@ -218,25 +222,29 @@ public actor AsyncCullingActor {
         switch record.actionType {
         case .move:
             // Move files back from Selection/ to original directory without deleting occupied destinations
-            let items: [(sourceURL: URL, unsuffixedName: String)] = record.affectedURLs.map { movedURL in
-                let unsuffixedName = unsuffixedMoveRestoreFilename(
+            let names = record.affectedURLs.map { movedURL in
+                unsuffixedMoveRestoreFilename(
                     for: movedURL.lastPathComponent,
                     originalPrimaryURL: record.originalPrimaryURL,
                     firstAffectedURL: record.affectedURLs.first
                 )
-                return (sourceURL: movedURL, unsuffixedName: unsuffixedName)
+            }
+            let items: [RestoreItem] = zip(record.affectedURLs, names).map { movedURL, name in
+                let home = SelectionSorting.originalFolder(
+                    ofFileNamed: name, primary: record.originalPrimaryURL, bundleNames: names, fileManager: fileManager
+                )
+                return RestoreItem(sourceURL: movedURL, original: home.appendingPathComponent(name))
             }
             // A partial move left some originals in place (D-3): deleting the copy is the undo for
             // those members — restoring it would put a "-2" duplicate next to the original. Only a
             // recorded unremoved source whose file still exists counts; a copy whose original has
             // since disappeared is the only one left and is restored like any other member.
             let unremoved = Set(record.unremovedSourceURLs.map { $0.standardizedFileURL.resolvingSymlinksInPath().path })
-            var stillHome: [(sourceURL: URL, unsuffixedName: String)] = []
-            var toRestore: [(sourceURL: URL, unsuffixedName: String)] = []
+            var stillHome: [RestoreItem] = []
+            var toRestore: [RestoreItem] = []
             for item in items {
-                let original = originalDir.appendingPathComponent(item.unsuffixedName)
-                let originalKey = original.standardizedFileURL.resolvingSymlinksInPath().path
-                if unremoved.contains(originalKey), fileManager.fileExists(atPath: original.path) {
+                let originalKey = item.original.standardizedFileURL.resolvingSymlinksInPath().path
+                if unremoved.contains(originalKey), fileManager.fileExists(atPath: item.original.path) {
                     stillHome.append(item)
                 } else {
                     toRestore.append(item)
@@ -245,7 +253,6 @@ public actor AsyncCullingActor {
             do {
                 restoredURLs = try restoreBundleToOriginalDirectory(
                     items: toRestore,
-                    originalDir: originalDir,
                     primaryStem: primaryStem
                 )
             } catch let error as FileCullingError {
@@ -282,23 +289,22 @@ public actor AsyncCullingActor {
 
         case .trash:
             // Move files back from Trash to original directory using the recorded (originalURL, trashedURL) pairs
-            let items: [(sourceURL: URL, unsuffixedName: String)]
+            let items: [RestoreItem]
             if !record.trashedPairs.isEmpty {
                 items = record.trashedPairs.map { pair in
-                    (sourceURL: pair.trashedURL, unsuffixedName: pair.originalURL.lastPathComponent)
+                    RestoreItem(sourceURL: pair.trashedURL, original: pair.originalURL)
                 }
             } else {
                 items = record.affectedURLs.enumerated().map { index, trashedURL in
                     let unsuffixedName = index == 0
                         ? record.originalPrimaryURL.lastPathComponent
                         : trashedURL.lastPathComponent
-                    return (sourceURL: trashedURL, unsuffixedName: unsuffixedName)
+                    return RestoreItem(sourceURL: trashedURL, original: originalDir.appendingPathComponent(unsuffixedName))
                 }
             }
             do {
                 restoredURLs = try restoreBundleToOriginalDirectory(
                     items: items,
-                    originalDir: originalDir,
                     primaryStem: primaryStem
                 )
             } catch {
@@ -309,7 +315,7 @@ public actor AsyncCullingActor {
                 } else {
                     remainingPairs = items
                         .filter { fileManager.fileExists(atPath: $0.sourceURL.path) }
-                        .map { TrashedFilePair(originalURL: originalDir.appendingPathComponent($0.unsuffixedName), trashedURL: $0.sourceURL) }
+                        .map { TrashedFilePair(originalURL: $0.original, trashedURL: $0.sourceURL) }
                 }
                 if !remainingPairs.isEmpty {
                     executedJobIDs.insert(record.jobID)
@@ -363,7 +369,8 @@ public actor AsyncCullingActor {
                 affectedURLs = try cullingManager.moveToSelection(
                     photoURL: job.primaryURL,
                     rootURL: root,
-                    destinationFolderName: job.destinationFolderName
+                    destinationFolderName: job.destinationFolderName,
+                    separatesRawAndJpeg: job.separatesRawAndJpeg
                 )
             } catch let FileCullingError.partialMove(destinations, unremovedSources, reason, rollbackFailed) {
                 // Keep the record so the verified copies can be undone later (and never lost).
@@ -393,7 +400,8 @@ public actor AsyncCullingActor {
             affectedURLs = try cullingManager.copyToSelection(
                 photoURL: job.primaryURL,
                 rootURL: root,
-                destinationFolderName: job.destinationFolderName
+                destinationFolderName: job.destinationFolderName,
+                separatesRawAndJpeg: job.separatesRawAndJpeg
             )
 
         case .trash:
@@ -438,17 +446,27 @@ public actor AsyncCullingActor {
         )
     }
 
+    /// One file of an undo: where it is now and the exact path it came from.
+    private struct RestoreItem {
+        let sourceURL: URL
+        let original: URL
+
+        func restored(suffix: Int, primaryStem: String) -> URL {
+            original.deletingLastPathComponent().appendingPathComponent(
+                FileCullingManager.suffixedCompanionFilename(original.lastPathComponent, primaryStem: primaryStem, suffix: suffix))
+        }
+    }
+
     private func restoreBundleToOriginalDirectory(
-        items: [(sourceURL: URL, unsuffixedName: String)],
-        originalDir: URL,
+        items: [RestoreItem],
         primaryStem: String
     ) throws -> [URL] {
-        var validItems: [(sourceURL: URL, unsuffixedName: String, unsuffixedDest: URL)] = []
+        var validItems: [RestoreItem] = []
         var hasCollision = false
         var firstMissing: URL?
 
         for item in items {
-            let unsuffixedDest = originalDir.appendingPathComponent(item.unsuffixedName)
+            let unsuffixedDest = item.original
             let canonicalSource = item.sourceURL.standardizedFileURL.resolvingSymlinksInPath()
             let canonicalDest = unsuffixedDest.standardizedFileURL.resolvingSymlinksInPath()
 
@@ -467,7 +485,7 @@ public actor AsyncCullingActor {
             if fileManager.fileExists(atPath: unsuffixedDest.path) {
                 hasCollision = true
             }
-            validItems.append((sourceURL: item.sourceURL, unsuffixedName: item.unsuffixedName, unsuffixedDest: unsuffixedDest))
+            validItems.append(item)
         }
 
         guard !validItems.isEmpty else {
@@ -479,18 +497,12 @@ public actor AsyncCullingActor {
 
         let resolvedDestinations: [(sourceURL: URL, destinationURL: URL)]
         if !hasCollision {
-            resolvedDestinations = validItems.map { (sourceURL: $0.sourceURL, destinationURL: $0.unsuffixedDest) }
+            resolvedDestinations = validItems.map { (sourceURL: $0.sourceURL, destinationURL: $0.original) }
         } else {
             var suffix = 2
             while true {
                 let allFree = validItems.allSatisfy { item in
-                    let suffixedName = FileCullingManager.suffixedCompanionFilename(
-                        item.unsuffixedName,
-                        primaryStem: primaryStem,
-                        suffix: suffix
-                    )
-                    let candidateDest = originalDir.appendingPathComponent(suffixedName)
-                    return !fileManager.fileExists(atPath: candidateDest.path)
+                    !fileManager.fileExists(atPath: item.restored(suffix: suffix, primaryStem: primaryStem).path)
                 }
                 if allFree {
                     break
@@ -499,15 +511,7 @@ public actor AsyncCullingActor {
             }
 
             resolvedDestinations = validItems.map { item in
-                let suffixedName = FileCullingManager.suffixedCompanionFilename(
-                    item.unsuffixedName,
-                    primaryStem: primaryStem,
-                    suffix: suffix
-                )
-                return (
-                    sourceURL: item.sourceURL,
-                    destinationURL: originalDir.appendingPathComponent(suffixedName)
-                )
+                (sourceURL: item.sourceURL, destinationURL: item.restored(suffix: suffix, primaryStem: primaryStem))
             }
         }
 

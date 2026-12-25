@@ -338,8 +338,10 @@ final class UISelfTestRunner {
             await waitUntil(timeout: 2) { registry.frame(slot + "_image") != nil }
             if let pane = registry.frame(slot), let img = registry.frame(slot + "_image") {
                 var ok = img.minY >= pane.minY - tolerance && img.maxY <= pane.maxY + tolerance
-                if let header = registry.frame(slot + "_header") { ok = ok && header.maxY <= img.minY + tolerance }
-                if let exif = registry.frame(slot + "_exif") { ok = ok && img.maxY <= exif.minY + tolerance }
+                for part in ["_header", "_exif"] {
+                    guard let caption = registry.frame(slot + part) else { continue }
+                    ok = ok && !Self.overlaps(caption, img) && pane.insetBy(dx: -tolerance, dy: -tolerance).contains(caption)
+                }
                 record("layout.\(slot)_metadata_outside_image", ok, "pane=\(pane) image=\(img)")
             } else {
                 record("layout.\(slot)_metadata_outside_image", false, "no image frame for \(slot)")

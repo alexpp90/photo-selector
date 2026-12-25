@@ -7,6 +7,8 @@ public enum AppSettingsKeys {
     public static let externalCullingDestinationURL = "externalCullingDestinationURL"
     /// `CullingDestinationMode` raw value. Absent in stores written before the choice existed.
     public static let cullingDestinationMode = "cullingDestinationMode"
+    /// Move and Copy file into `RAW/` and `JPEG/` inside the Selection folder. Absent = on.
+    public static let separateRawAndJpegFolders = "separateRawAndJpegFolders"
     public static let autoAdvance = "autoAdvance"
     /// `WorkspaceSortOrder` raw value. Absent on a new install (newest first); an existing install
     /// is pinned to `fileName` once by `SettingsMigration.pinSortOrderForExistingInstall`.
@@ -33,6 +35,7 @@ public enum AppSettingsKeys {
         cullingDestinationFolderName,
         externalCullingDestinationURL,
         cullingDestinationMode,
+        separateRawAndJpegFolders,
         autoAdvance,
         sortOrder,
         rejectsDestination,
@@ -51,6 +54,8 @@ public enum AppSettingsKeys {
 public struct AppSettingsDefaults {
     // General Defaults
     public static let cullingDestinationFolderName: String = "Selection"
+    /// On for every install, as in legacy Desktop.
+    public static let separateRawAndJpegFolders: Bool = true
     public static let autoAdvance: Bool = true
 
     // Scoring Defaults
@@ -119,6 +124,15 @@ public extension UserDefaults {
         }
         set {
             set(newValue.rawValue, forKey: AppSettingsKeys.cullingDestinationMode)
+        }
+    }
+
+    var separateRawAndJpegFolders: Bool {
+        get {
+            object(forKey: AppSettingsKeys.separateRawAndJpegFolders) as? Bool ?? AppSettingsDefaults.separateRawAndJpegFolders
+        }
+        set {
+            set(newValue, forKey: AppSettingsKeys.separateRawAndJpegFolders)
         }
     }
 
@@ -220,6 +234,7 @@ public extension UserDefaults {
         removeObject(forKey: AppSettingsKeys.cullingDestinationFolderName)
         removeObject(forKey: AppSettingsKeys.externalCullingDestinationURL)
         removeObject(forKey: AppSettingsKeys.cullingDestinationMode)
+        removeObject(forKey: AppSettingsKeys.separateRawAndJpegFolders)
         removeObject(forKey: AppSettingsKeys.autoAdvance)
         removeObject(forKey: AppSettingsKeys.sortOrder)
         removeObject(forKey: AppSettingsKeys.rejectsDestination)

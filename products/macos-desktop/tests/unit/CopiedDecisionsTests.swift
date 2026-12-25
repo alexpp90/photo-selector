@@ -76,7 +76,7 @@ struct CopiedDecisionsTests {
         let copiedName = try #require(first.currentPhoto?.filename)
         first.cullCurrentPhoto(action: .copy)
         await waitUntil { first.cardCullSummary.inFlightCount == 0 }
-        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/\(copiedName)").path))
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/JPEG/\(copiedName)").path))
 
         // A new view model on the same settings is a new session.
         let second = await open(root, defaults: defaults)
@@ -101,7 +101,7 @@ struct CopiedDecisionsTests {
         first.undoLastAction()
         await waitUntil { CopiedDecisions(defaults: defaults).copied(in: root).isEmpty }
         #expect(CopiedDecisions(defaults: defaults).copied(in: root).isEmpty)
-        await waitUntil { !FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/\(name)").path) }
+        await waitUntil { !FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/JPEG/\(name)").path) }
 
         let second = await open(root, defaults: defaults)
         #expect(second.photos.allSatisfy { $0.status == .candidate })
@@ -120,7 +120,7 @@ struct CopiedDecisionsTests {
         first.cullCurrentPhoto(action: .copy)
         await waitUntil { first.cardCullSummary.inFlightCount == 0 }
         await waitUntil { !CopiedDecisions(defaults: defaults).copied(in: root).isEmpty }
-        let copy = root.appendingPathComponent("Selection/\(name)")
+        let copy = root.appendingPathComponent("Selection/JPEG/\(name)")
         #expect(FileManager.default.fileExists(atPath: copy.path))
 
         try FileManager.default.removeItem(at: copy)

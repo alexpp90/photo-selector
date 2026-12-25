@@ -981,6 +981,7 @@ public final class CullingWorkspaceViewModel: ObservableObject {
             primaryURL: photo.url,
             rootURL: effectiveRootURL,
             destinationFolderName: destinationFolder,
+            separatesRawAndJpeg: userDefaults.separateRawAndJpegFolders,
             rejectsFolder: action == .trash && rejects == .rejectedFolder
                 ? sourceRootURL.appendingPathComponent(RejectsDestination.folderName, isDirectory: true) : nil
         )

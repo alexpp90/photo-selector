@@ -200,13 +200,25 @@ public final class FileCullingManager: @unchecked Sendable {
         // folder being culled, not the files next to the link target.
         let parentDir = photoURL.standardizedFileURL.deletingLastPathComponent().resolvingSymlinksInPath()
         let canonicalPrimary = parentDir.appendingPathComponent(photoURL.lastPathComponent)
-        let contents: [URL]
+        // (folder to list, folder the companions are named in). In a Selection that keeps RAW and
+        // JPEG apart the other half of the shot is in the sibling folder.
+        let baseDir = photoURL.deletingLastPathComponent()
+        var folders = [(listed: parentDir, named: baseDir)]
+        if let sibling = SelectionSorting.siblingFolder(of: parentDir, fileManager: fileManager) {
+            folders.append((
+                listed: sibling,
+                named: baseDir.deletingLastPathComponent().appendingPathComponent(sibling.lastPathComponent, isDirectory: true)
+            ))
+        }
+        var contents: [(file: URL, named: URL)] = []
         do {
-            contents = try fileManager.contentsOfDirectory(
-                at: parentDir,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            )
+            for folder in folders {
+                contents += try fileManager.contentsOfDirectory(
+                    at: folder.listed,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                ).map { (file: $0, named: folder.named) }
+            }
         } catch {
             throw FileCullingError.companionDiscoveryFailed(url: photoURL, reason: error.localizedDescription)
         }
@@ -216,16 +228,15 @@ public final class FileCullingManager: @unchecked Sendable {
         let dotXmp = primaryFilename.lowercased() + ".xmp"
 
         var companions = Set<URL>()
-        let baseDir = photoURL.deletingLastPathComponent()
 
-        for rawCandidate in contents {
+        for (rawCandidate, namedFolder) in contents {
             let candidateName = rawCandidate.lastPathComponent
             if candidateName == primaryFilename { continue }
             // A folder never travels with a photo, whatever it is called.
             if (try? rawCandidate.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
             let candidateNameLower = candidateName.lowercased()
             let candidateStemLower = rawCandidate.deletingPathExtension().lastPathComponent.lowercased()
-            let candidateURL = baseDir.appendingPathComponent(candidateName)
+            let candidateURL = namedFolder.appendingPathComponent(candidateName)
 
             // 1. Same stem, a photo or sidecar extension (DSC0001.ARW -> DSC0001.JPG, DSC0001.xmp).
             //    Any other extension (a video, a text file) shares the name, not the shot.
@@ -296,22 +307,30 @@ public final class FileCullingManager: @unchecked Sendable {
             || (canonicalA.path.caseInsensitiveCompare(canonicalB.path) == .orderedSame)
     }
 
-    /// Resolves collision-free destination URLs in `selectionDir` for all existing files in `targets`.
+    /// Resolves collision-free destination URLs in `selectionDir` for all existing files in `targets`,
+    /// each in its `RAW/` or `JPEG/` subfolder when `separatesRawAndJpeg`.
     /// If any non-self target collides at its unsuffixed destination name, the entire bundle receives
     /// the lowest integer suffix `N >= 2` for which every member's destination path is free.
     private func resolveBundleDestinations(
         for targets: [URL],
-        primaryStem: String,
-        in selectionDir: URL
+        primary: URL,
+        in selectionDir: URL,
+        separatesRawAndJpeg: Bool
     ) -> [(source: URL, destination: URL, isSelfTransfer: Bool)] {
         let existingTargets = targets.filter { fileManager.fileExists(atPath: $0.path) }
         guard !existingTargets.isEmpty else { return [] }
+        let primaryStem = primary.deletingPathExtension().lastPathComponent
+        func folder(for file: URL) -> URL {
+            guard separatesRawAndJpeg,
+                  let sub = SelectionSorting.subfolder(for: file, primary: primary, bundle: existingTargets) else { return selectionDir }
+            return selectionDir.appendingPathComponent(sub, isDirectory: true)
+        }
 
         var initialItems: [(source: URL, unsuffixedDestination: URL, isSelfTransfer: Bool)] = []
         var hasCollision = false
 
         for target in existingTargets {
-            let unsuffixedDest = selectionDir.appendingPathComponent(target.lastPathComponent)
+            let unsuffixedDest = folder(for: target).appendingPathComponent(target.lastPathComponent)
             let isSelf = isSameCanonicalFile(target, unsuffixedDest)
             if !isSelf && fileManager.fileExists(atPath: unsuffixedDest.path) {
                 hasCollision = true
@@ -334,7 +353,7 @@ public final class FileCullingManager: @unchecked Sendable {
                     primaryStem: primaryStem,
                     suffix: suffix
                 )
-                let candidateDest = selectionDir.appendingPathComponent(suffixedName)
+                let candidateDest = folder(for: item.source).appendingPathComponent(suffixedName)
                 return !fileManager.fileExists(atPath: candidateDest.path)
             }
             if allFree {
@@ -352,7 +371,7 @@ public final class FileCullingManager: @unchecked Sendable {
                 primaryStem: primaryStem,
                 suffix: suffix
             )
-            let dest = selectionDir.appendingPathComponent(suffixedName)
+            let dest = folder(for: item.source).appendingPathComponent(suffixedName)
             return (source: item.source, destination: dest, isSelfTransfer: false)
         }
     }
@@ -370,17 +389,32 @@ public final class FileCullingManager: @unchecked Sendable {
         }
     }
 
+    /// Creates the folders a transfer writes into (`RAW/`, `JPEG/`) before the first file is touched.
+    private func createFolders(of destinations: [URL]) throws {
+        for folder in Set(destinations.map { $0.deletingLastPathComponent() }) {
+            var isDirectory: ObjCBool = false
+            if fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue { continue }
+            do {
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            } catch {
+                throw FileCullingError.directoryCreationFailed(folder, error.localizedDescription)
+            }
+        }
+    }
+
     /// Moves the primary photo and all associated companion files to `<rootURL>/Selection/`.
     /// Never overwrites existing files: if any bundle member collides in `Selection/`, the entire
     /// bundle receives a shared numeric suffix (`-2`, `-3`, …).
     /// - Parameters:
     ///   - photoURL: The primary photo URL to move.
     ///   - rootURL: The root album / SD card directory.
+    ///   - separatesRawAndJpeg: File into `RAW/` and `JPEG/` inside the Selection folder (`SelectionSorting`).
     /// - Returns: The list of destination file URLs moved into the Selection folder.
     public func moveToSelection(
         photoURL: URL,
         rootURL: URL,
-        destinationFolderName: String = AppSettingsDefaults.cullingDestinationFolderName
+        destinationFolderName: String = AppSettingsDefaults.cullingDestinationFolderName,
+        separatesRawAndJpeg: Bool = false
     ) throws -> [URL] {
         guard fileManager.fileExists(atPath: photoURL.path) else {
             throw FileCullingError.fileNotFound(photoURL)
@@ -399,12 +433,13 @@ public final class FileCullingManager: @unchecked Sendable {
         }
         writeSelectionMarkerIfNeeded(in: selectionDir)
 
-        let primaryStem = photoURL.deletingPathExtension().lastPathComponent
         let resolvedPlan = resolveBundleDestinations(
             for: targets,
-            primaryStem: primaryStem,
-            in: selectionDir
+            primary: photoURL,
+            in: selectionDir,
+            separatesRawAndJpeg: separatesRawAndJpeg
         )
+        try createFolders(of: resolvedPlan.map(\.destination))
 
         var movedURLs: [URL] = []
         var movedPairs: [(source: URL, destination: URL)] = []
@@ -493,11 +528,13 @@ public final class FileCullingManager: @unchecked Sendable {
     /// - Parameters:
     ///   - photoURL: The primary photo URL to copy.
     ///   - rootURL: The root album / SD card directory.
+    ///   - separatesRawAndJpeg: File into `RAW/` and `JPEG/` inside the Selection folder (`SelectionSorting`).
     /// - Returns: The list of destination file URLs copied into the Selection folder.
     public func copyToSelection(
         photoURL: URL,
         rootURL: URL,
-        destinationFolderName: String = AppSettingsDefaults.cullingDestinationFolderName
+        destinationFolderName: String = AppSettingsDefaults.cullingDestinationFolderName,
+        separatesRawAndJpeg: Bool = false
     ) throws -> [URL] {
         guard fileManager.fileExists(atPath: photoURL.path) else {
             throw FileCullingError.fileNotFound(photoURL)
@@ -516,12 +553,13 @@ public final class FileCullingManager: @unchecked Sendable {
         }
         writeSelectionMarkerIfNeeded(in: selectionDir)
 
-        let primaryStem = photoURL.deletingPathExtension().lastPathComponent
         let resolvedPlan = resolveBundleDestinations(
             for: targets,
-            primaryStem: primaryStem,
-            in: selectionDir
+            primary: photoURL,
+            in: selectionDir,
+            separatesRawAndJpeg: separatesRawAndJpeg
         )
+        try createFolders(of: resolvedPlan.map(\.destination))
 
         var copiedURLs: [URL] = []
         var copiedDestinations: [URL] = []
@@ -592,7 +630,6 @@ public final class FileCullingManager: @unchecked Sendable {
 
         let targets = try discoverCompanions(for: photoURL)
         let primaryStem = photoURL.deletingPathExtension().lastPathComponent
-        let originalDir = photoURL.deletingLastPathComponent()
         var trashedPairs: [TrashedFilePair] = []
 
         for target in targets {
@@ -603,7 +640,6 @@ public final class FileCullingManager: @unchecked Sendable {
             } catch {
                 let remainingTrashed = rollbackTrashedPairs(
                     trashedPairs,
-                    originalDir: originalDir,
                     primaryStem: primaryStem
                 )
                 if !remainingTrashed.isEmpty {
@@ -631,12 +667,11 @@ public final class FileCullingManager: @unchecked Sendable {
         try moveToTrashWithPairs(photoURL: photoURL).map(\.trashedURL)
     }
 
-    /// Rolls back already-trashed companion files to `originalDir` without overwriting any
+    /// Rolls back already-trashed companion files to their own folders without overwriting any
     /// newly created files at their original paths, and returns any `TrashedFilePair`s whose
     /// rollback failed (meaning those files remain in the Trash and must stay undoable).
     private func rollbackTrashedPairs(
         _ pairs: [TrashedFilePair],
-        originalDir: URL,
         primaryStem: String
     ) -> [TrashedFilePair] {
         guard !pairs.isEmpty else { return [] }
@@ -654,7 +689,7 @@ public final class FileCullingManager: @unchecked Sendable {
                         primaryStem: primaryStem,
                         suffix: suffix
                     )
-                    let candidateDest = originalDir.appendingPathComponent(suffixedName)
+                    let candidateDest = pair.originalURL.deletingLastPathComponent().appendingPathComponent(suffixedName)
                     return !fileManager.fileExists(atPath: candidateDest.path)
                 }
                 if allFree {
@@ -668,7 +703,7 @@ public final class FileCullingManager: @unchecked Sendable {
                     primaryStem: primaryStem,
                     suffix: suffix
                 )
-                return originalDir.appendingPathComponent(suffixedName)
+                return pair.originalURL.deletingLastPathComponent().appendingPathComponent(suffixedName)
             }
         }
 

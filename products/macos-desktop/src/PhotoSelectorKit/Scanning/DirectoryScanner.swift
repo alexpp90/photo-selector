@@ -196,7 +196,23 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
                     }
 
                     if recursive {
-                        let subdirectories = listing.directories
+                        var folders = listing.directories
+                        // An opened Selection that keeps RAW and JPEG apart: both halves are read
+                        // together, so a RAW+JPEG shot is one photo here as it was on the card.
+                        if SelectionSorting.isSelectionFolder(directory, fileManager: self.fileManager) {
+                            let sorted = folders.filter { SelectionSorting.isSortedFolderName($0.lastPathComponent) }
+                            folders.removeAll { sorted.contains($0) }
+                            let pooled = Self.listSorted(sorted, fileManager: self.fileManager)
+                            folders += pooled.listing.directories
+                            for primary in pooled.primaries {
+                                if Task.isCancelled { break }
+                                if let ready = batcher.append(PhotoItem(url: primary, status: .candidate, modificationDate: pooled.listing.modificationDates[primary])) {
+                                    continuation.yield(ready)
+                                }
+                            }
+                            if let ready = batcher.flush() { continuation.yield(ready) }
+                        }
+                        let subdirectories = folders
                             .filter { !Self.isExcludedSubdirectory($0, excludedNames: excluded, excludedPaths: excludedPaths, fileManager: self.fileManager) }
                             .sorted { Self.naturalOrder($0.lastPathComponent, $1.lastPathComponent) }
                         // Push in reverse so the naturally-first subfolder is visited first.
@@ -259,6 +275,8 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
             if recursive {
                 let walkable = subdirectories
                     .filter { !isExcludedSubdirectory($0, excludedNames: excludedNames, excludedPaths: excludedPaths, fileManager: fileManager) }
+                    // The full pass pairs these two; one of them alone cannot tell a shot's primary.
+                    .filter { SelectionSorting.sortedSelection(containing: $0, fileManager: fileManager) == nil }
                     .sorted { naturalOrder($0.lastPathComponent, $1.lastPathComponent) }
                 pending.append(contentsOf: walkable.reversed())
             }
@@ -345,6 +363,21 @@ public final class DirectoryScanner: DirectoryScanning, @unchecked Sendable {
             }
         }
         return listing
+    }
+
+    /// The photos of a Selection's `RAW/` and `JPEG/` (`folders`), grouped across the two and
+    /// returned in scan order: folder by folder, natural name order inside each.
+    static func listSorted(_ folders: [URL], fileManager: FileManager) -> (primaries: [URL], listing: DirectoryListing) {
+        var all = DirectoryListing()
+        for folder in folders {
+            let one = list(directory: folder, fileManager: fileManager)
+            all.files += one.files
+            all.directories += one.directories
+            all.modificationDates.merge(one.modificationDates) { first, _ in first }
+        }
+        let byFolder = Dictionary(grouping: groupPrimaryPhotos(in: all.files)) { $0.deletingLastPathComponent().lastPathComponent }
+        let primaries = byFolder.keys.sorted(by: naturalOrder).flatMap { byFolder[$0] ?? [] }
+        return (primaries, all)
     }
 
     // MARK: - Companion grouping (pure, in-memory)

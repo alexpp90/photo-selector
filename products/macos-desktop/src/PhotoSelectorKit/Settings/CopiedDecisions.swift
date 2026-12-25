@@ -82,15 +82,18 @@ public struct CopiedDecisions {
         defaults.removeObject(forKey: Self.orderKey)
     }
 
-    /// The part of `recorded` whose copy is still in `selectionFolder`: one listing of that folder,
-    /// never a stat per photo, and the caller runs it off the main actor. A record whose copy was
+    /// The part of `recorded` whose copy is still in `selectionFolder` or its `RAW/` and `JPEG/`
+    /// (whatever the setting is now: the copy may predate it): one listing of each of the three, never a stat per photo, and the caller runs it off the main actor. A record whose copy was
     /// deleted (or whose Selection folder is gone or cannot be listed) is dropped from the result,
     /// so the photo is undecided again: a stale "copied" mark is worse than a missing one. A copy
     /// that was filed under a collision suffix (`IMG_1-2.JPG`) still counts for `IMG_1.JPG`.
     public static func existingCopies(recorded: Set<String>, selectionFolder: URL?) -> Set<String> {
         guard !recorded.isEmpty, let selectionFolder,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: selectionFolder.path)
+              var names = try? FileManager.default.contentsOfDirectory(atPath: selectionFolder.path)
         else { return [] }
+        for sub in SelectionSorting.folderNames {
+            names += (try? FileManager.default.contentsOfDirectory(atPath: selectionFolder.appendingPathComponent(sub).path)) ?? []
+        }
         // Every name as it is, and the name it was filed under before a collision suffix. The photo's
         // own name is never shortened: a camera may write `DSC-1234.JPG` beside `DSC-1235.JPG`.
         let present = Set(names.flatMap { [$0.lowercased(), nameWithoutCollisionSuffix($0)] })
