@@ -66,7 +66,7 @@ products/macos-desktop/
       ViewModels/                        Shared workspace and tool view models
         CullingWorkspaceViewModel.swift  @MainActor workspace state, navigation, culling queues
         DuplicateFinderViewModel.swift   @MainActor duplicate analysis and cleanup coordinator
-        FocusTripletLayout.swift         Focus 3-Up one-over-two geometry (single source of truth)
+        FocusTripletLayout.swift         3-Up one-over-two geometry and caption placement (single source of truth)
         ZoomGeometry.swift               Honest 1:1 scale, aspect-fit and clamped pan math
 
     PhotoSelectorApp/                    Native SwiftUI Application Executable

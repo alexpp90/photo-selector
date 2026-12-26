@@ -28,7 +28,7 @@ public enum SlotRole: Sendable, Equatable {
 /// Multi-image side-by-side (2-Up) and Focus 3-Up comparison view.
 ///
 /// **Focus 3-Up is one-over-two** (REQ-MAC-LAYOUT.02): the CURRENT photo spans the full
-/// width on top; PREVIOUS (`currentIndex - 1`) sits bottom-left and NEXT (`currentIndex + 1`)
+/// width on top, with the captions beside the photos when the window is wide; PREVIOUS (`currentIndex - 1`) sits bottom-left and NEXT (`currentIndex + 1`)
 /// bottom-right. Geometry comes exclusively from `FocusTripletLayout` — do not re-derive it
 /// here, and do not return to three columns: most photographs are landscape, and columns
 /// shrink the current photo to the size of its neighbours.
@@ -129,7 +129,7 @@ public struct ComparisonView: View {
             // Top: CURRENT photo (prominent focus ring, culling target)
             Group {
                 if let current = currentPhoto {
-                    pane(photo: current, role: .current, isActive: true, hostsOverlay: true) { onSelectSlot(currentSlot) }
+                    pane(photo: current, role: .current, isActive: true, hostsOverlay: true, caption: layout.caption) { onSelectSlot(currentSlot) }
                 } else {
                     ProgressView().tint(.secondary)
                 }
@@ -140,7 +140,7 @@ public struct ComparisonView: View {
             // Bottom-left: PREVIOUS photo
             Group {
                 if let previous = previousPhoto {
-                    pane(photo: previous, role: .previous, isActive: false) { onSelectSlot(previousSlot) }
+                    pane(photo: previous, role: .previous, isActive: false, caption: layout.caption) { onSelectSlot(previousSlot) }
                 } else {
                     BoundarySlotPane(
                         icon: "photo.badge.checkmark",
@@ -156,7 +156,7 @@ public struct ComparisonView: View {
             // Bottom-right: NEXT photo
             Group {
                 if let next = nextPhoto {
-                    pane(photo: next, role: .next, isActive: false) { onSelectSlot(nextSlot) }
+                    pane(photo: next, role: .next, isActive: false, caption: layout.caption) { onSelectSlot(nextSlot) }
                 } else {
                     BoundarySlotPane(
                         icon: "checkmark.circle.fill",
@@ -193,7 +193,8 @@ public struct ComparisonView: View {
 
     /// `hostsOverlay` marks the one slot (CURRENT in 3-Up, the active slot in 2-Up) whose image
     /// rectangle carries the action toast and the zoom-exit pill.
-    private func pane(photo: PhotoItem, role: SlotRole, isActive: Bool, hostsOverlay: Bool = false, onSelect: @escaping () -> Void) -> some View {
+    private func pane(photo: PhotoItem, role: SlotRole, isActive: Bool, hostsOverlay: Bool = false,
+                      caption: FocusTripletLayout.CaptionPlacement = .stacked, onSelect: @escaping () -> Void) -> some View {
         ComparisonSlotPane(
             photo: photo,
             role: role,
@@ -202,6 +203,7 @@ public struct ComparisonView: View {
             sharedState: sharedState,
             isInfoVisible: isInfoVisible,
             zoomState: zoomState,
+            caption: caption,
             onSelect: onSelect,
             onDoubleTap: onToggleZoom,
             toast: hostsOverlay ? toast : nil,
@@ -265,6 +267,8 @@ public struct ComparisonSlotPane: View {
     @ObservedObject public var sharedState: ComparisonSharedState
     public let isInfoVisible: Bool
     public let zoomState: ZoomState
+    /// Caption above and below the photo, or in a column beside it (3-Up in a wide window).
+    public let caption: FocusTripletLayout.CaptionPlacement
     public let onSelect: () -> Void
     public let onDoubleTap: () -> Void
     public var toast: ToastMessage?
@@ -285,6 +289,7 @@ public struct ComparisonSlotPane: View {
         sharedState: ComparisonSharedState,
         isInfoVisible: Bool,
         zoomState: ZoomState = .fit,
+        caption: FocusTripletLayout.CaptionPlacement = .stacked,
         onSelect: @escaping () -> Void,
         onDoubleTap: @escaping () -> Void,
         toast: ToastMessage? = nil,
@@ -300,6 +305,7 @@ public struct ComparisonSlotPane: View {
         self.sharedState = sharedState
         self.isInfoVisible = isInfoVisible
         self.zoomState = zoomState
+        self.caption = caption
         self.onSelect = onSelect
         self.onDoubleTap = onDoubleTap
         self.toast = toast
@@ -327,55 +333,11 @@ public struct ComparisonSlotPane: View {
             // Neutral canvas (LensjetPalette.canvas)
             Color.lensjetCanvas
 
-            // Header, image and EXIF strip stack vertically: each reserves its own rows, so
-            // no metadata is ever drawn on top of the photograph (REQ-MAC-LAYOUT.05).
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 8) {
-                    slotBadge
-                    Text(photo.filename)
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color.white)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.white.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-
-                    StatusBadge(status: photo.status)
-
-                    CompanionChipsView(photo: photo)
-
-                    Spacer(minLength: 4)
-
-                    scoreBadges
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .uiTestFrame(role.accessibilityIdentifier + "_header")
-
-                ZoomableImageViewport(
-                    image: (imageState.photoID == photo.id ? imageState.image : nil) ?? RecentPreviewMemory.shared.image(for: photo.id),
-                    photoURL: photo.url,
-                    zoomState: zoomState,
-                    panOffset: panBinding,
-                    onDoubleClick: onDoubleTap,
-                    onPinchEnded: { onPinchEnded?($0) }
-                )
-                .padding(4) // gutter for the frame border / focus reticle: nothing touches the photo
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .slotOverlay(toast: toast, zoomState: zoomState, onExitZoom: onExitZoom)
-                .clipped()
-                .uiTestFrame(role.accessibilityIdentifier + "_image")
-
-                if isInfoVisible {
-                    exifStrip
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .uiTestFrame(role.accessibilityIdentifier + "_exif")
-                }
+            // Caption and image each reserve their own rectangle, so no metadata is ever drawn on
+            // top of the photograph (REQ-MAC-LAYOUT.05).
+            switch caption {
+            case .stacked: stackedContent
+            case .side: sideContent
             }
 
             // Base Slot Frame Border
@@ -413,6 +375,157 @@ public struct ComparisonSlotPane: View {
                 onUpdateExif: onUpdateExif,
                 onUpdateScores: onUpdateScores
             )
+        }
+    }
+
+    /// Header row, photo, EXIF row.
+    private var stackedContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                slotBadge
+                filenameLabel
+                StatusBadge(status: photo.status)
+                CompanionChipsView(photo: photo)
+                Spacer(minLength: 4)
+                scoreBadges
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .uiTestFrame(role.accessibilityIdentifier + "_header")
+
+            viewport
+
+            if isInfoVisible {
+                exifStrip
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .uiTestFrame(role.accessibilityIdentifier + "_exif")
+            }
+        }
+    }
+
+    /// Caption column left of the photo; geometry from `FocusTripletLayout`.
+    private var sideContent: some View {
+        GeometryReader { geometry in
+            let inset = FocusTripletLayout.sideInset(slot: geometry.size)
+            HStack(spacing: 0) {
+                sideCaption
+                    .frame(width: FocusTripletLayout.captionWidth, height: geometry.size.height, alignment: .topLeading)
+                    .clipped()
+                viewport
+            }
+            .padding(.leading, inset)
+            // A zoomed photo may use the empty space on its right as well.
+            .padding(.trailing, zoomState.isZoomed ? 0 : inset)
+        }
+    }
+
+    /// Scores come right under the badge, so they sit at the same height in all three slots
+    /// whatever status or companion chips a photo has.
+    private var sideCaption: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 5) {
+                slotBadge
+                HStack(spacing: 4) { scoreBadges }
+                filenameLabel
+                StatusBadge(status: photo.status)
+                CompanionChipsView(photo: photo, chipsPerRow: 2)
+            }
+            .uiTestFrame(role.accessibilityIdentifier + "_header")
+
+            if isInfoVisible {
+                ViewThatFits(in: .vertical) {
+                    sideExif(camera: true, lens: true)
+                    sideExif(camera: true, lens: false)
+                    sideExif(camera: false, lens: false)
+                }
+                .uiTestFrame(role.accessibilityIdentifier + "_exif")
+                .frame(maxHeight: .infinity, alignment: .bottomLeading)
+            }
+        }
+        .padding(8)
+    }
+
+    /// EXIF as short lines; the lens goes first when the slot is low, then the camera, never the
+    /// exposure or a clipping warning.
+    @ViewBuilder
+    private func sideExif(camera showsCamera: Bool, lens showsLens: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let exif = photo.exif, !exif.isFallback {
+                if showsCamera, let camera = exif.cameraModel, !camera.isEmpty {
+                    Text(camera)
+                        .font(.system(size: 10, weight: .bold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                ForEach(exif.summaryLines, id: \.self) { line in
+                    Text(line)
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .lineLimit(1)
+                }
+                if showsLens, !exif.lens.isEmpty, exif.lens != "Unknown" {
+                    Text(exif.lens)
+                        .font(.system(size: 9))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .help(exif.lens)
+                }
+                clippingLabels
+            } else {
+                Text(photo.exif?.isFallback == true ? "No EXIF" : "Reading EXIF…")
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(Color.lensjetTextSecondary)
+            }
+        }
+        .foregroundStyle(Color.white)
+    }
+
+    private var filenameLabel: some View {
+        Text(photo.filename)
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.white.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .help(photo.filename)
+    }
+
+    private var viewport: some View {
+        ZoomableImageViewport(
+            image: (imageState.photoID == photo.id ? imageState.image : nil) ?? RecentPreviewMemory.shared.image(for: photo.id),
+            photoURL: photo.url,
+            zoomState: zoomState,
+            panOffset: panBinding,
+            onDoubleClick: onDoubleTap,
+            onPinchEnded: { onPinchEnded?($0) }
+        )
+        .padding(4) // gutter for the frame border / focus reticle: nothing touches the photo
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .slotOverlay(toast: toast, zoomState: zoomState, onExitZoom: onExitZoom)
+        .clipped()
+        .uiTestFrame(role.accessibilityIdentifier + "_image")
+    }
+
+    @ViewBuilder
+    private var clippingLabels: some View {
+        if let scores = photo.scores {
+            if scores.highlightClipping > 5.0 {
+                Label(ScoreLabels.blown(scores.highlightClipping), systemImage: "sun.max.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.lensjetClippingHighlight)
+                    .accessibilityLabel(ScoreLabels.blownSpoken(scores.highlightClipping))
+            }
+            if scores.shadowClipping > 15.0 {
+                Label(ScoreLabels.crushed(scores.shadowClipping), systemImage: "moon.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Color.lensjetClippingShadow)
+                    .accessibilityLabel(ScoreLabels.crushedSpoken(scores.shadowClipping))
+            }
         }
     }
 
@@ -503,20 +616,7 @@ public struct ComparisonSlotPane: View {
                         .truncationMode(.tail)
                 }
 
-                if let scores = photo.scores {
-                    if scores.highlightClipping > 5.0 {
-                        Label(ScoreLabels.blown(scores.highlightClipping), systemImage: "sun.max.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Color.lensjetClippingHighlight)
-                            .accessibilityLabel(ScoreLabels.blownSpoken(scores.highlightClipping))
-                    }
-                    if scores.shadowClipping > 15.0 {
-                        Label(ScoreLabels.crushed(scores.shadowClipping), systemImage: "moon.fill")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Color.lensjetClippingShadow)
-                            .accessibilityLabel(ScoreLabels.crushedSpoken(scores.shadowClipping))
-                    }
-                }
+                clippingLabels
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 3)

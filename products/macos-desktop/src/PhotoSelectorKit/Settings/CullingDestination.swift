@@ -122,9 +122,13 @@ public enum CullingDestinationResolver {
     ) -> Bool {
         guard let open = openFolderURL else { return false }
         func identity(_ url: URL) -> String { url.standardizedFileURL.resolvingSymlinksInPath().path }
-        if identity(selectionFolder(in: base, named: name)) == identity(open) { return true }
+        let destination = identity(selectionFolder(in: base, named: name))
+        if destination == identity(open) { return true }
+        // Its RAW/ or JPEG/ opened on its own is still the Selection.
+        let sorted = SelectionSorting.sortedSelection(containing: open, fileManager: fileManager)
+        if let sorted, identity(sorted) == destination { return true }
         guard identity(base) == identity(open) else { return false }
-        if open.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame { return true }
+        if sorted != nil || open.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame { return true }
         return fileManager.fileExists(
             atPath: open.appendingPathComponent(DirectoryScanner.selectionMarkerFilename).path)
     }
@@ -160,6 +164,11 @@ public enum CullingDestinationResolver {
         if path == trimmedHome { return "~" }
         if path.hasPrefix(trimmedHome + "/") { return "~" + String(path.dropFirst(trimmedHome.count)) }
         return path
+    }
+
+    /// `path` with the subfolders Move and Copy create in it: "~/Trip/Selection/ (RAW, JPEG)".
+    public static func pathLabel(_ path: String, separatesRawAndJpeg: Bool) -> String {
+        separatesRawAndJpeg ? "\(path) (\(SelectionSorting.rawFolderName), \(SelectionSorting.jpegFolderName))" : path
     }
 
     /// What Settings shows under the Working folder / Custom folder choice.

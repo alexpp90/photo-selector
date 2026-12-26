@@ -106,7 +106,7 @@ struct UndoAcrossFolderSwitchTests {
         #expect(!vm.canUndo)
         #expect(await waitUntil { vm.photos.count == 2 })
         gate.signal() // the move now finishes while B is open
-        let moved = a.appendingPathComponent("Selection").appendingPathComponent("P0.JPG")
+        let moved = a.appendingPathComponent("Selection/JPEG").appendingPathComponent("P0.JPG")
         #expect(await waitUntil { FileManager.default.fileExists(atPath: moved.path) })
         try? await Task.sleep(nanoseconds: 200_000_000) // let the completion hop run
         #expect(!vm.canUndo)
@@ -138,7 +138,7 @@ struct UndoAcrossFolderSwitchTests {
         #expect(await waitUntil { vm.photos.count == 3 })
         vm.currentToast = nil
         gate.signal()
-        let copy = a.appendingPathComponent("Selection").appendingPathComponent("P0.JPG")
+        let copy = a.appendingPathComponent("Selection/JPEG").appendingPathComponent("P0.JPG")
         #expect(await waitUntil { FileManager.default.fileExists(atPath: copy.path) })
         try? await Task.sleep(nanoseconds: 300_000_000)
 

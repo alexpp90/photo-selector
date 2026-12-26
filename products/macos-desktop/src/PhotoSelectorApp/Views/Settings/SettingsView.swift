@@ -102,6 +102,9 @@ struct GeneralSettingsTab: View {
     @AppStorage(AppSettingsKeys.externalCullingDestinationURL)
     private var storedCustomFolderPath: String = ""
 
+    @AppStorage(AppSettingsKeys.separateRawAndJpegFolders)
+    private var separateRawAndJpegFolders: Bool = AppSettingsDefaults.separateRawAndJpegFolders
+
     @AppStorage(AppSettingsKeys.autoAdvance)
     private var autoAdvance: Bool = AppSettingsDefaults.autoAdvance
 
@@ -139,6 +142,9 @@ struct GeneralSettingsTab: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 180)
                 }
+
+                Toggle("RAW/JPEG subfolders", isOn: $separateRawAndJpegFolders)
+                    .help("RAW files go into RAW, JPEG files into JPEG. Sidecars and edits follow the RAW; other formats stay beside the two folders.")
 
                 destinationLines(summary)
 
@@ -191,7 +197,7 @@ struct GeneralSettingsTab: View {
     private func destinationLines(_ summary: CullingDestinationSummary) -> some View {
         if let path = summary.selectionPathText {
             LabeledContent("Destination") {
-                PathText(text: path)
+                PathText(text: CullingDestinationResolver.pathLabel(path, separatesRawAndJpeg: separateRawAndJpegFolders))
             }
         }
         if let placeholder = summary.placeholderText {

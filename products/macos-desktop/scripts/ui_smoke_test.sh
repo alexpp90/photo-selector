@@ -123,7 +123,10 @@ run_self_test() {
         FAILED=1
         return
     fi
-    python3 - "$report" "$label" <<'PY'
+    # The report's own verdict counts as well as the exit status: a FAIL line must never end in
+    # "all checks passed" because the process happened to exit 0.
+    local report_failed=0
+    python3 - "$report" "$label" <<'PY' || report_failed=1
 import json, sys
 report = json.load(open(sys.argv[1]))
 t = report.get("timings", {})
@@ -131,9 +134,16 @@ print(f"    timings: first listed {t.get('first_photo_listed_s', float('nan')):.
       f"first drawn {t.get('first_photo_drawn_s', float('nan')):.3f}s · "
       f"scan complete {t.get('scan_complete_s', float('nan')):.3f}s")
 print(f"    external key: {report.get('externalKey')}")
+failed = [c.get("name", "?") for c in report.get("checks", []) if not c.get("passed")]
+if report.get("passed") is not True or failed:
+    print("    failed checks: " + (", ".join(failed) or "(report says passed: false)"))
+    sys.exit(1)
 PY
     if [[ "$status" -ne 0 ]]; then
         echo "  ✗ $label: self-test failed (exit $status)"
+        FAILED=1
+    elif [[ "$report_failed" -ne 0 ]]; then
+        echo "  ✗ $label: self-test report says a check failed (exit status was 0)"
         FAILED=1
     else
         echo "  ✓ $label: all checks passed"

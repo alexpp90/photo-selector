@@ -232,12 +232,21 @@ public final class CullingWorkspaceViewModel: ObservableObject {
     /// the user has navigated; an untouched session lands on the first photo of the new order.
     func reorderAfterScan() {
         // File-name order is the scan order (folder by folder), exactly what installs that predate
-        // the sort menu always had; only the date orders need the whole folder.
-        guard sortOrder == .newestFirst || sortOrder == .oldestFirst, photos.count > 1 else { return }
+        // the sort menu always had; only the date orders need the whole folder. The one exception:
+        // on a folder whose listing was slow the first photo came from a streaming enumeration
+        // (`DirectoryScanner.quickFirstPhoto`) and may belong further down; it moves to its place.
+        guard photos.count > 1 else { return }
         let keepID = userHasNavigated ? currentPhoto?.id : nil
-        let comparator = PhotoOrdering.byDate(newestFirst: sortOrder == .newestFirst)
-        guard !photos.isSorted(by: comparator) else { return }
-        photos.sort(by: comparator)
+        switch sortOrder {
+        case .fileName:
+            guard moveFirstPhotoToScanPosition() else { return }
+        case .newestFirst, .oldestFirst:
+            let comparator = PhotoOrdering.byDate(newestFirst: sortOrder == .newestFirst)
+            guard !photos.isSorted(by: comparator) else { return }
+            photos.sort(by: comparator)
+        case .lowestSharpnessFirst:
+            return
+        }
         if let keepID, let index = photos.firstIndex(where: { $0.id == keepID }) {
             currentIndex = index
         } else {
@@ -594,9 +603,23 @@ public final class CullingWorkspaceViewModel: ObservableObject {
         self.isLoading = true
 
         // Photos copied to the Selection in an earlier session come back decided (§5).
-        let copiedBefore = CopiedDecisions(defaults: userDefaults).copied(in: url)
+        // Only a copy that is still in the Selection counts: one listing of that folder, started
+        // beside the folder scan and off the main actor (never a stat per photo).
+        let copiedRecorded = CopiedDecisions(defaults: userDefaults).copied(in: url)
+        let copiesTask: Task<Set<String>, Never>? = copiedRecorded.isEmpty ? nil : {
+            let selection = CullingDestinationResolver.resolve(
+                mode: self.userDefaults.cullingDestinationMode,
+                folderName: self.userDefaults.cullingDestinationFolderName,
+                customFolderURL: self.userDefaults.externalCullingDestinationURL,
+                openFolderURL: url
+            ).selectionFolderURL
+            return Task.detached(priority: .userInitiated) {
+                CopiedDecisions.existingCopies(recorded: copiedRecorded, selectionFolder: selection)
+            }
+        }()
         scanTask = Task { [weak self, directoryScanner] in
             var isFirstBatch = true
+            var copiedBefore: Set<String>?
             for await batch in directoryScanner.scanStream(
                 at: url,
                 recursive: true,
@@ -605,8 +628,10 @@ public final class CullingWorkspaceViewModel: ObservableObject {
             ) {
                 if Task.isCancelled { break }
                 guard let self else { break }
+                if copiedBefore == nil { copiedBefore = await copiesTask?.value ?? [] }
+                if Task.isCancelled { break }
                 let previousCount = self.photos.count
-                self.photos.append(contentsOf: CopiedDecisions.marking(batch, copied: copiedBefore, in: url))
+                self.photos.append(contentsOf: CopiedDecisions.marking(batch, copied: copiedBefore ?? [], in: url))
                 if isFirstBatch, !self.photos.isEmpty {
                     isFirstBatch = false
                     self.currentIndex = 0
@@ -956,6 +981,7 @@ public final class CullingWorkspaceViewModel: ObservableObject {
             primaryURL: photo.url,
             rootURL: effectiveRootURL,
             destinationFolderName: destinationFolder,
+            separatesRawAndJpeg: userDefaults.separateRawAndJpegFolders,
             rejectsFolder: action == .trash && rejects == .rejectedFolder
                 ? sourceRootURL.appendingPathComponent(RejectsDestination.folderName, isDirectory: true) : nil
         )
@@ -1019,6 +1045,8 @@ public final class CullingWorkspaceViewModel: ObservableObject {
                                 originalPrimaryURL: record.originalPrimaryURL,
                                 affectedURLs: record.affectedURLs,
                                 trashedPairs: record.trashedPairs,
+                                unremovedSourceURLs: record.unremovedSourceURLs,
+                                memberSourceURLs: record.memberSourceURLs,
                                 previousStatus: stack[idx].previousStatus,
                                 timestamp: record.timestamp
                             )
@@ -1050,6 +1078,7 @@ public final class CullingWorkspaceViewModel: ObservableObject {
                                     originalPrimaryURL: partialMoveRecord.originalPrimaryURL,
                                     affectedURLs: partialMoveRecord.affectedURLs,
                                     unremovedSourceURLs: partialMoveRecord.unremovedSourceURLs,
+                                    memberSourceURLs: partialMoveRecord.memberSourceURLs,
                                     previousStatus: stack[idx].previousStatus,
                                     timestamp: partialMoveRecord.timestamp
                                 )

@@ -201,9 +201,19 @@ final class UISelfTestRunner {
         let visionAvailable: Bool
         if #available(macOS 15.0, *) { visionAvailable = true } else { visionAvailable = false }
         if visionAvailable {
+            // The product's default is AI scoring OFF (AppSettingsDefaults.aestheticScoringEnabled):
+            // no Vision request is issued and the score stays nil, so "arrives lazily" is only
+            // meaningful once the user has switched it on. Do that here, as Settings does (the viewport's
+            // scoring task is keyed on the setting, so it runs again), and restore the setting.
+            // The off case is the check `scoring.ai_off_issues_no_vision_request`.
+            let scoringDefaults = UserDefaults.standard
+            let storedAesthetics = scoringDefaults.object(forKey: AppSettingsKeys.aestheticScoringEnabled)
+            scoringDefaults.aestheticScoringEnabled = true
             await waitUntil(timeout: 15) { self.viewModel.photos[0].scores?.aesthetic != nil }
             let aesthetic = viewModel.photos[0].scores?.aesthetic
-            record("scoring.ai_score_arrives_lazily", aesthetic != nil, "aesthetic=\(String(describing: aesthetic))")
+            if let storedAesthetics { scoringDefaults.set(storedAesthetics, forKey: AppSettingsKeys.aestheticScoringEnabled) }
+            else { scoringDefaults.removeObject(forKey: AppSettingsKeys.aestheticScoringEnabled) }
+            record("scoring.ai_score_arrives_lazily", aesthetic != nil, "aesthetic=\(String(describing: aesthetic)) with AI scoring switched on (default: off)")
             if let shown = telemetry.aestheticsShown[first.id], let tech = telemetry.technicalScoresShown[first.id] {
                 timings["ai_score_after_technical_s"] = shown.timeIntervalSince(tech)
                 record("scoring.ai_score_after_technical", shown >= tech, "technical first, Vision last")
@@ -328,8 +338,10 @@ final class UISelfTestRunner {
             await waitUntil(timeout: 2) { registry.frame(slot + "_image") != nil }
             if let pane = registry.frame(slot), let img = registry.frame(slot + "_image") {
                 var ok = img.minY >= pane.minY - tolerance && img.maxY <= pane.maxY + tolerance
-                if let header = registry.frame(slot + "_header") { ok = ok && header.maxY <= img.minY + tolerance }
-                if let exif = registry.frame(slot + "_exif") { ok = ok && img.maxY <= exif.minY + tolerance }
+                for part in ["_header", "_exif"] {
+                    guard let caption = registry.frame(slot + part) else { continue }
+                    ok = ok && !Self.overlaps(caption, img) && pane.insetBy(dx: -tolerance, dy: -tolerance).contains(caption)
+                }
                 record("layout.\(slot)_metadata_outside_image", ok, "pane=\(pane) image=\(img)")
             } else {
                 record("layout.\(slot)_metadata_outside_image", false, "no image frame for \(slot)")

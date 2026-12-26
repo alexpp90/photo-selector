@@ -308,7 +308,7 @@ struct SortGoToAndScoringTests {
         #expect(ChromeDensity.tallyAccessibilityText(selected: 0, trashed: 0, remaining: 2, copied: 1) == "0 selected, 1 copied, 0 trashed, 2 remaining")
         #expect(ChromeDensity.tallyAccessibilityText(selected: 1, trashed: 0, remaining: 2) == "1 selected, 0 trashed, 2 remaining")
         // Let the background copies finish before the temp folder goes.
-        _ = await waitUntil { FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/C0.jpg").path) }
+        _ = await waitUntil { FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/JPEG/C0.jpg").path) }
     }
 
     // MARK: Companion set and file-count toasts
@@ -362,11 +362,11 @@ struct SortGoToAndScoringTests {
             return await waitUntil { vm.currentToast?.title == title }
         }
         #expect(await toast(after: { vm.cullCurrentPhoto(action: .move) }, equals: "Moved A +2 \u{00B7} Selection"))
-        for ext in ["DNG", "jpg", "xmp"] { #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/A.\(ext)").path)) }
+        for file in ["RAW/A.DNG", "JPEG/A.jpg", "RAW/A.xmp"] { #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/\(file)").path)) }
         vm.selectPhoto(at: 1)
         #expect(await toast(after: { vm.cullCurrentPhoto(action: .copy) }, equals: "Copied B +2 \u{00B7} Selection"))
         for ext in ["DNG", "jpg", "xmp"] {
-            #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/B.\(ext)").path))
+            #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("Selection/\(ext == "jpg" ? "JPEG" : "RAW")/B.\(ext)").path))
             #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("B.\(ext)").path))
         }
         vm.selectPhoto(at: 2)

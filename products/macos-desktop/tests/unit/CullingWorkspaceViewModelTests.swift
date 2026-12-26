@@ -289,7 +289,7 @@ struct CullingWorkspaceViewModelTests {
         #expect(vm.cardCullSummary.undecidedCount == 2)
         #expect(vm.cardCullSummary.isSafeToFormat == false)
 
-        // Move photo 1 (routes to ssdDir/Selection/IMG_0001.JPG) and Trash photo 2
+        // Move photo 1 (routes to ssdDir/Selection/JPEG/IMG_0001.JPG) and Trash photo 2
         vm.cullCurrentPhoto(action: .move)
         vm.cullCurrentPhoto(action: .trash)
 
@@ -307,9 +307,9 @@ struct CullingWorkspaceViewModelTests {
         #expect(summary.keepersOnCard == false)
         #expect(summary.isSafeToFormat == true)
 
-        let externalKeeper = ssdDir.appendingPathComponent("Selection/IMG_0001.JPG")
+        let externalKeeper = ssdDir.appendingPathComponent("Selection/JPEG/IMG_0001.JPG")
         #expect(FileManager.default.fileExists(atPath: externalKeeper.path))
-        #expect(!FileManager.default.fileExists(atPath: cardDir.appendingPathComponent("Selection/IMG_0001.JPG").path))
+        #expect(!FileManager.default.fileExists(atPath: cardDir.appendingPathComponent("Selection").path))
     }
 
     @Test("U-34: lowestSharpnessFirst sorts scored photos ascending before unscored and fires stop-threshold toast")

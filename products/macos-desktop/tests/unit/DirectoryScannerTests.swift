@@ -2,6 +2,25 @@ import Testing
 import Foundation
 @testable import PhotoSelectorKit
 
+/// A file manager whose full directory listing is slow (a huge folder, a network volume).
+private final class SlowListingFileManager: FileManager, @unchecked Sendable {
+    let delay: TimeInterval
+
+    init(delay: TimeInterval) {
+        self.delay = delay
+        super.init()
+    }
+
+    override func contentsOfDirectory(
+        at url: URL,
+        includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []
+    ) throws -> [URL] {
+        Thread.sleep(forTimeInterval: delay)
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
+    }
+}
+
 @Suite("DirectoryScanner Unit Tests")
 struct DirectoryScannerTests {
 
@@ -252,5 +271,68 @@ struct DirectoryScannerTests {
         defer { plain.removePersistentDomain(forName: suiteName + ".plain") }
         let all = try await DirectoryScanner(userDefaults: plain).scanDirectory(at: root, recursive: true)
         #expect(Set(all.map(\.filename)) == ["CANDIDATE.JPG", "FILED.JPG"])
+    }
+    @Test("REQ-MAC-PERF.01: the first photo does not wait for a slow listing, and RAW+JPEG pairs stay one photo each")
+    func firstPhotoDoesNotWaitForTheListing() async throws {
+        let root = try createTempDir(prefix: "EarlyFirst")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for index in 0..<40 {
+            try Data("RAW".utf8).write(to: root.appendingPathComponent(String(format: "IMG_%04d.CR3", index)))
+            try Data("JPG".utf8).write(to: root.appendingPathComponent(String(format: "IMG_%04d.JPG", index)))
+        }
+        let defaults = UserDefaults(suiteName: "com.photoselector.tests.early.\(UUID().uuidString)")!
+        let scanner = DirectoryScanner(
+            fileManager: SlowListingFileManager(delay: 1.0), userDefaults: defaults, earlyFirstDelay: .milliseconds(20)
+        )
+
+        let start = Date()
+        var firstAfter: TimeInterval?
+        var firstBatchCount = 0
+        var all: [PhotoItem] = []
+        for await batch in scanner.scanStream(at: root, recursive: true, batchSize: 30, firstBatchSize: 1) {
+            if firstAfter == nil {
+                firstAfter = Date().timeIntervalSince(start)
+                firstBatchCount = batch.count
+            }
+            all.append(contentsOf: batch)
+        }
+
+        // Old code: nothing was emitted before the 1 s listing returned.
+        #expect((firstAfter ?? 99) < 0.7, "first photo after \(firstAfter ?? -1) s")
+        #expect(firstBatchCount == 1)
+        #expect(all.count == 40, "one photo per RAW+JPEG pair, none twice")
+        #expect(Set(all.map(\.url)).count == 40)
+        #expect(all.allSatisfy { $0.url.pathExtension == "CR3" }, "the RAW stays the primary of its pair")
+    }
+
+    @Test("REQ-MAC-PERF.01: a listing that is not slow keeps the natural order of the first batch")
+    func fastListingKeepsNaturalOrder() async throws {
+        let root = try createTempDir(prefix: "NaturalFirst")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["IMG_10.JPG", "IMG_2.JPG", "IMG_1.JPG"] {
+            try Data("JPG".utf8).write(to: root.appendingPathComponent(name))
+        }
+        var names: [String] = []
+        for await batch in DirectoryScanner(earlyFirstDelay: .seconds(2)).scanStream(at: root, recursive: true, batchSize: 30, firstBatchSize: 1) {
+            names.append(contentsOf: batch.map(\.filename))
+        }
+        #expect(names == ["IMG_1.JPG", "IMG_2.JPG", "IMG_10.JPG"])
+    }
+
+    @Test("The scan order puts a folder's own files before its subfolders; the view model moves a misplaced first photo")
+    @MainActor
+    func misplacedFirstPhotoMovesToScanPosition() {
+        let root = URL(fileURLWithPath: "/tmp/lensjet-scan-order", isDirectory: true)
+        func photo(_ path: String) -> PhotoItem { PhotoItem(url: root.appendingPathComponent(path)) }
+        // The streaming enumeration delivered IMG_7 first; the full pass delivered the rest in order.
+        let vm = CullingWorkspaceViewModel(userDefaults: UserDefaults(suiteName: "com.photoselector.tests.order.\(UUID().uuidString)")!)
+        vm.sortOrder = .fileName
+        vm.setPhotos([photo("IMG_7.JPG"), photo("IMG_1.JPG"), photo("IMG_2.JPG"), photo("IMG_10.JPG"), photo("sub/IMG_0.JPG")], rootURL: root)
+
+        vm.reorderAfterScan()
+
+        #expect(vm.photos.map(\.filename) == ["IMG_1.JPG", "IMG_2.JPG", "IMG_7.JPG", "IMG_10.JPG", "IMG_0.JPG"])
+        #expect(vm.photos.last?.url.deletingLastPathComponent().lastPathComponent == "sub")
+        #expect(vm.currentIndex == 0)
     }
 }

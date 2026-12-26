@@ -2,6 +2,8 @@ import Foundation
 import CoreGraphics
 
 /// Thread-safe Sendable wrapper around a CoreGraphics CGImage.
+/// `@unchecked Sendable` because `CGImage` is immutable once created and the wrapper only holds it
+/// in a `let`.
 public final class CGImageWrapper: @unchecked Sendable {
     public let image: CGImage
 
@@ -10,18 +12,55 @@ public final class CGImageWrapper: @unchecked Sendable {
     }
 }
 
-/// Cache key uniquely identifying an image URL and target pixel downsampling tier.
+/// Cache key uniquely identifying an image file (URL, modification date and size) and target
+/// pixel downsampling tier. A file that is edited or replaced under the same name gets a new key,
+/// so it never shows the thumbnail of its earlier contents.
 public struct ThumbnailCacheKey: Hashable, Sendable {
     public let url: URL
     public let maxPixelSize: Int
+    /// Modification time (whole milliseconds since 1970) and size in bytes at the time the key was
+    /// made; nil when the file cannot be read (then every key of that file is the same).
+    public let modifiedMilliseconds: Int64?
+    public let fileSize: Int64?
 
+    /// Reads the file's modification date and size with one `stat`, so call it off the main
+    /// thread (the thumbnail loader does; it is an actor). Use the explicit initialiser to build a
+    /// key without file access.
     public init(url: URL, maxPixelSize: Int) {
-        self.url = url.standardizedFileURL.resolvingSymlinksInPath()
-        self.maxPixelSize = maxPixelSize
+        let canonical = url.standardizedFileURL.resolvingSymlinksInPath()
+        let values = try? canonical.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        self.init(
+            canonicalURL: canonical,
+            maxPixelSize: maxPixelSize,
+            modified: values?.contentModificationDate,
+            fileSize: values?.fileSize.map { Int64($0) }
+        )
     }
 
+    /// A key with a known identity: no file access.
+    public init(url: URL, maxPixelSize: Int, modified: Date?, fileSize: Int64?) {
+        self.init(
+            canonicalURL: url.standardizedFileURL.resolvingSymlinksInPath(),
+            maxPixelSize: maxPixelSize,
+            modified: modified,
+            fileSize: fileSize
+        )
+    }
+
+    private init(canonicalURL: URL, maxPixelSize: Int, modified: Date?, fileSize: Int64?) {
+        self.url = canonicalURL
+        self.maxPixelSize = maxPixelSize
+        self.modifiedMilliseconds = modified.map { Int64(($0.timeIntervalSince1970 * 1000).rounded(.down)) }
+        self.fileSize = fileSize
+    }
+
+    /// `<path>::<tier>::<modified>::<size>`; every key of one file starts with `pathPrefix`.
     public var keyString: String {
-        "\(url.path)::\(maxPixelSize)"
+        "\(Self.pathPrefix(of: url))\(maxPixelSize)::\(modifiedMilliseconds.map(String.init) ?? "-")::\(fileSize.map(String.init) ?? "-")"
+    }
+
+    static func pathPrefix(of url: URL) -> String {
+        "\(url.standardizedFileURL.resolvingSymlinksInPath().path)::"
     }
 }
 
@@ -81,13 +120,13 @@ public actor ThumbnailCache {
         trackedKeys.remove(key.keyString)
     }
 
-    /// Removes all cached tiers for a given photo URL.
+    /// Removes all cached tiers of a given photo URL, whatever modification date and size they
+    /// were made for.
     public func removeImages(for url: URL) {
-        let standardSizes = [320, 384, 1024, 1536, 2048]
-        for size in standardSizes {
-            let key = ThumbnailCacheKey(url: url, maxPixelSize: size)
-            cache.removeObject(forKey: key.keyString as NSString)
-            trackedKeys.remove(key.keyString)
+        let prefix = ThumbnailCacheKey.pathPrefix(of: url)
+        for key in trackedKeys where key.hasPrefix(prefix) {
+            cache.removeObject(forKey: key as NSString)
+            trackedKeys.remove(key)
         }
     }
 

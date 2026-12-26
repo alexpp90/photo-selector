@@ -115,6 +115,46 @@ struct ThumbnailLoaderTests {
         #expect(cached != nil)
     }
 
+    @Test("REQ-MAC-PERF.01: a file replaced under the same name does not show its old thumbnail")
+    func replacedFileGetsANewThumbnail() async throws {
+        let imageURL = try createTempImageFile(width: 160, height: 80)
+        defer { try? FileManager.default.removeItem(at: imageURL) }
+        let loader = ThumbnailLoader(cache: ThumbnailCache())
+
+        let before = try #require(await loader.loadThumbnail(for: imageURL, maxPixelSize: 100))
+        #expect(before.width > before.height, "landscape first")
+
+        // Same path, new contents (portrait), later modification date.
+        let data = try #require(SyntheticImageFactory.createJPEGDataWithMetadata(width: 80, height: 160))
+        try data.write(to: imageURL)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(120)], ofItemAtPath: imageURL.path)
+
+        // Old code: the key was path + tier only, so the cached landscape came back.
+        let after = try #require(await loader.loadThumbnail(for: imageURL, maxPixelSize: 100))
+        #expect(after.height > after.width, "the replaced file shows its new contents")
+    }
+
+    @Test("A key carries the file's modification date and size; removeImages drops every identity of a URL")
+    func keyCarriesIdentity() async throws {
+        let url = URL(fileURLWithPath: "/tmp/identity.jpg")
+        let one = ThumbnailCacheKey(url: url, maxPixelSize: 100, modified: Date(timeIntervalSince1970: 100), fileSize: 10)
+        let newer = ThumbnailCacheKey(url: url, maxPixelSize: 100, modified: Date(timeIntervalSince1970: 200), fileSize: 10)
+        let bigger = ThumbnailCacheKey(url: url, maxPixelSize: 100, modified: Date(timeIntervalSince1970: 100), fileSize: 11)
+        #expect(one != newer)
+        #expect(one != bigger)
+        #expect(one == ThumbnailCacheKey(url: url, maxPixelSize: 100, modified: Date(timeIntervalSince1970: 100), fileSize: 10))
+
+        let cache = ThumbnailCache(memoryLimitBytes: 10 * 1024 * 1024, countLimit: 100)
+        let pixels = [UInt8](repeating: 1, count: 16)
+        let image = try #require(SyntheticImageFactory.createGrayscaleCGImage(width: 4, height: 4, pixels: pixels))
+        await cache.setImage(image, for: one)
+        #expect(await cache.image(for: newer) == nil)
+        await cache.setImage(image, for: newer)
+        await cache.removeImages(for: url)
+        #expect(await cache.image(for: one) == nil)
+        #expect(await cache.image(for: newer) == nil)
+    }
+
     @Test("ThumbnailLoader: Prefetch window updates without crashing")
     func testPrefetchWindow() async throws {
         var items: [PhotoItem] = []

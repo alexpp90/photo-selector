@@ -131,6 +131,18 @@ enum PhotoOrdering {
         return lhs.url.path.localizedStandardCompare(rhs.url.path) == .orderedAscending
     }
 
+    /// The order `DirectoryScanner` emits: the files of a folder by natural name, then each
+    /// subfolder (natural order) with everything below it.
+    static func inScanOrder(_ lhs: PhotoItem, _ rhs: PhotoItem) -> Bool {
+        let left = lhs.url.deletingLastPathComponent().pathComponents
+        let right = rhs.url.deletingLastPathComponent().pathComponents
+        if left == right { return lhs.filename.localizedStandardCompare(rhs.filename) == .orderedAscending }
+        for index in 0..<min(left.count, right.count) where left[index] != right[index] {
+            return left[index].localizedStandardCompare(right[index]) == .orderedAscending
+        }
+        return left.count < right.count  // a folder's own files come before its subfolders
+    }
+
     static func byDate(newestFirst: Bool) -> (PhotoItem, PhotoItem) -> Bool {
         { lhs, rhs in
             switch (lhs.modificationDate, rhs.modificationDate) {

@@ -5,6 +5,8 @@ import PhotoSelectorKit
 /// tactile embedded hotkey badges, and real-time triage counters.
 public struct CullingActionBar: View {
     @ObservedObject public var viewModel: CullingWorkspaceViewModel
+    @AppStorage(AppSettingsKeys.separateRawAndJpegFolders)
+    private var separateRawAndJpegFolders: Bool = AppSettingsDefaults.separateRawAndJpegFolders
     @AppStorage(AppSettingsKeys.rejectsDestination) private var rejectsRaw: String = RejectsDestination.trash.rawValue
     private var rejects: RejectsDestination { RejectsDestination(storedRaw: rejectsRaw) }
 
@@ -128,7 +130,8 @@ public struct CullingActionBar: View {
     /// click shows the folder in Finder (REQ-MAC-SETTINGS.02: the same text as Settings).
     @ViewBuilder
     private var destinationButton: some View {
-        if let path = viewModel.destinationPathText, let url = viewModel.resolvedDestination.selectionFolderURL {
+        if let folderPath = viewModel.destinationPathText, let url = viewModel.resolvedDestination.selectionFolderURL {
+            let path = CullingDestinationResolver.pathLabel(folderPath, separatesRawAndJpeg: separateRawAndJpegFolders)
             Button(action: { FinderReveal.revealFolder(url) }) {
                 HStack(spacing: 5) {
                     Image(systemName: "folder")

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 @testable import PhotoSelectorKit
 
 // Regression tests for the October 2026 macOS fixes: progressive loading, keyboard
-// delivery, Focus 3-Up one-over-two layout, and zoom exits. The end-to-end proof that the
+// delivery, 3-Up one-over-two layout, and zoom exits. The end-to-end proof that the
 // *running* app behaves lives in `scripts/ui_smoke_test.sh`; these pin the rules.
 
 // MARK: - Focus 3-Up layout (REQ-MAC-LAYOUT.02)
@@ -56,6 +56,49 @@ struct FocusTripletLayoutTests {
         let column = CGRect(x: 0, y: 0, width: (canvas.width - 12) / 3, height: canvas.height)
         let columnArea = FocusTripletLayout.fittedArea(aspectRatio: landscape, in: column)
         #expect(currentArea > columnArea, "one-over-two must beat three columns for landscape photos")
+    }
+
+    /// Area of a 3:2 photo in `slot` with `caption`.
+    private func photoArea(_ slot: CGRect, _ caption: FocusTripletLayout.CaptionPlacement) -> CGFloat {
+        FocusTripletLayout.fittedArea(
+            aspectRatio: 1.5, in: CGRect(origin: .zero, size: FocusTripletLayout.imageSize(slot: slot.size, caption: caption)))
+    }
+
+    @Test("REQ-MAC-LAYOUT.02: in a wide window the captions stand beside the photos and every photo is larger", arguments: canvases)
+    func captionsBesideThePhotos(canvas: CGSize) {
+        let layout = FocusTripletLayout(canvas: canvas)
+        #expect(layout.caption == .side)
+        for slot in [layout.current, layout.previous, layout.next] {
+            // The layout before: the same slots with a header row above and an EXIF row below.
+            #expect(photoArea(slot, .side) > photoArea(slot, .stacked) * 1.2, "\(slot)")
+        }
+    }
+
+    @Test("REQ-MAC-LAYOUT.02 F-LJ-071: three 3:2 photos fill at least 40 % of the smallest canvas and 45 % of a larger one",
+          arguments: canvases + [CGSize(width: 960, height: 480), CGSize(width: 1432, height: 772), CGSize(width: 1000, height: 1200)])
+    func photosFillTheCanvas(canvas: CGSize) {
+        let layout = FocusTripletLayout(canvas: canvas)
+        let photos = [layout.current, layout.previous, layout.next].map { photoArea($0, layout.caption) }.reduce(0, +)
+        let share = photos / (canvas.width * canvas.height)
+        #expect(share >= (canvas.height < 450 ? 0.40 : 0.45), "photos fill \(share) of \(canvas)")
+    }
+
+    @Test("REQ-MAC-LAYOUT.02: a tall window keeps the captions above and below and gives the current photo the full width")
+    func tallWindow() {
+        let layout = FocusTripletLayout(canvas: CGSize(width: 1000, height: 1200))
+        #expect(layout.caption == .stacked)
+        let area = photoArea(layout.current, layout.caption)
+        #expect(abs(area - 992 * 992 / 1.5) < 1, "the current photo fills the width")
+        #expect(layout.current.height > 1194 * 0.6, "height the neighbours cannot use goes to the current photo")
+    }
+
+    @Test("REQ-MAC-LAYOUT.02: caption and photo sit together in the middle, and centring never narrows a photo up to 2:1", arguments: canvases)
+    func groupIsCentred(canvas: CGSize) {
+        let slot = FocusTripletLayout(canvas: canvas).current.size
+        let inset = FocusTripletLayout.sideInset(slot: slot)
+        let room = FocusTripletLayout.imageSize(slot: slot, caption: .side)
+        #expect(inset >= 0)
+        #expect(room.width - inset * 2 >= min(room.width, room.height * 2) - 1)
     }
 
     @Test("Row share is clamped so neighbours stay readable")

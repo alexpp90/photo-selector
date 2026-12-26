@@ -10,7 +10,7 @@ struct RepeatFilingTests {
     private struct Env {
         let root: URL
         let vm: CullingWorkspaceViewModel
-        var selection: URL { root.appendingPathComponent("Selection") }
+        var selection: URL { root.appendingPathComponent("Selection/JPEG") }
         func filesInSelection() -> [String] {
             ((try? FileManager.default.contentsOfDirectory(atPath: selection.path)) ?? [])
                 .filter { !$0.hasPrefix(".") }.sorted()

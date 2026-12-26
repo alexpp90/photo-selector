@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Move and Copy file RAW and JPEG into separate folders, `Selection/RAW/` and `Selection/JPEG/`. Sidecars and edits follow the RAW; other formats stay in `Selection/`. On by default, also after an update; Settings → **RAW/JPEG subfolders** switches it off. An opened Selection still shows a RAW+JPEG pair as one photo, and Trash and Undo handle both files.
+
+### Fixed
+
+- 3-Up shows all three photos larger: in a wide window the file name, scores and EXIF stand beside each photo instead of above and below it.
+- Undo always restores what it offers: it no longer returns nothing, silently, for an action that is more than 256 actions old.
+- Undo of a move or trash whose files are gone (deleted, Trash emptied) says so; it no longer reports "undone" and lists a photo that has no file.
+- A photo whose copy was deleted from the Selection opens as undecided again after reopening the folder, not as Copied.
+- A photo edited or replaced under the same name shows its new picture, not the old thumbnail.
+- Duplicate Finder, Keep Highest Score: the sheet no longer freezes while photos are scored; it shows its progress and Cancel keeps the groups.
+- A move to another disk or card now checks the copy (size, written to disk) before it removes the original; a short copy is deleted and the original stays.
+- Opening a very large or slow folder shows the first photo without waiting for the whole listing.
+
 ### Changed
 
 - `S` opens the sort choice (the four orders of View > Sort By); linked pan keeps only `⌥⌘P`.

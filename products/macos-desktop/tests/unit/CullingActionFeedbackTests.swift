@@ -26,7 +26,7 @@ private final class StrandingFileManager: FileManager, @unchecked Sendable {
     }
 
     override func moveItem(at srcURL: URL, to dstURL: URL) throws {
-        let fromSelection = srcURL.deletingLastPathComponent().lastPathComponent == "Selection"
+        let fromSelection = srcURL.pathComponents.contains("Selection")
         if srcURL.lastPathComponent == failing, !fromSelection {
             throw NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError, userInfo: [
                 NSLocalizedDescriptionKey: "Permission denied"
@@ -155,10 +155,10 @@ struct CullingActionFeedbackTests {
         let fm = FileManager.default
         switch action {
         case .move:
-            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent(name).path))
+            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent("JPEG").appendingPathComponent(name).path))
             #expect(!fm.fileExists(atPath: env.items[0].url.path))
         case .copy:
-            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent(name).path))
+            #expect(fm.fileExists(atPath: env.base.appendingPathComponent(env.folderName).appendingPathComponent("JPEG").appendingPathComponent(name).path))
             #expect(fm.fileExists(atPath: env.items[0].url.path))
         case .trash:
             #expect(!fm.fileExists(atPath: env.items[0].url.path))
@@ -179,7 +179,7 @@ struct CullingActionFeedbackTests {
         let toast = try #require(env.vm.currentToast, "Undo of \(action) gave no feedback")
         #expect(toast.title == LensjetCommand.undoneToastTitle(action: action))
         #expect(toast.subtitle == name)
-        let copyInSelection = env.root.appendingPathComponent("Selection").appendingPathComponent(name)
+        let copyInSelection = env.root.appendingPathComponent("Selection/JPEG").appendingPathComponent(name)
         // Undo runs on the actor: wait for its end state (original home; for Copy the replica gone).
         #expect(await waitUntil {
             FileManager.default.fileExists(atPath: env.items[0].url.path)

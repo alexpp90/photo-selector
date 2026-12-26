@@ -198,7 +198,7 @@ struct AdversarialM3CullingStressTests {
         vm.cullCurrentPhoto(action: .move)
         #expect(vm.photos[0].status == .selected)
 
-        let selDir = root.appendingPathComponent("Selection", isDirectory: true)
+        let selDir = root.appendingPathComponent("Selection/JPEG", isDirectory: true)
         let dest0 = selDir.appendingPathComponent("PHOTO_A.JPG")
         for _ in 0..<20 {
             if FileManager.default.fileExists(atPath: dest0.path) { break }
@@ -331,7 +331,7 @@ struct AdversarialM3CullingStressTests {
 
         // Verify original file exists on disk and payload is intact
         let originalExists = FileManager.default.fileExists(atPath: originalURL.path)
-        let selURL = root.appendingPathComponent("Selection").appendingPathComponent("PHOTO_INFLIGHT_MOVE.JPG")
+        let selURL = root.appendingPathComponent("Selection/JPEG").appendingPathComponent("PHOTO_INFLIGHT_MOVE.JPG")
         let inSelection = FileManager.default.fileExists(atPath: selURL.path)
         print("DIAGNOSTIC: originalExists=\(originalExists), inSelection=\(inSelection)")
         #expect(originalExists, "CRITICAL DATA LOSS: Original file missing after in-flight move undo!")
@@ -360,7 +360,7 @@ struct AdversarialM3CullingStressTests {
 
         try? await Task.sleep(nanoseconds: 250_000_000)
 
-        let selURL = root.appendingPathComponent("Selection").appendingPathComponent("PHOTO_ORPHAN.JPG")
+        let selURL = root.appendingPathComponent("Selection/JPEG").appendingPathComponent("PHOTO_ORPHAN.JPG")
         let inSelection = FileManager.default.fileExists(atPath: selURL.path)
         print("DIAGNOSTIC COPY: originalExists=\(FileManager.default.fileExists(atPath: originalURL.path)), inSelection=\(inSelection)")
         #expect(!inSelection, "ORPHANED COPY: File was copied to Selection/ and not cleaned up on in-flight undo!")
@@ -412,7 +412,7 @@ struct AdversarialM3CullingStressTests {
 
         try? await Task.sleep(nanoseconds: 150_000_000)
 
-        let selDir = root.appendingPathComponent("Selection", isDirectory: true)
+        let selDir = root.appendingPathComponent("Selection/JPEG", isDirectory: true)
         let selURL = selDir.appendingPathComponent("PHOTO_COMPLETED_COPY.JPG")
 
         #expect(FileManager.default.fileExists(atPath: selURL.path), "Selection copy must exist after completion")

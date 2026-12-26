@@ -160,9 +160,9 @@ struct EndToEndCullingWorkflowTests {
 
         // Step 5: Companion Preservation Verification
         let selectionDir = harness.rootURL.appendingPathComponent("Selection")
-        #expect(FileManager.default.fileExists(atPath: selectionDir.appendingPathComponent("DSC0001.ARW").path))
-        #expect(FileManager.default.fileExists(atPath: selectionDir.appendingPathComponent("DSC0001.JPG").path))
-        #expect(FileManager.default.fileExists(atPath: selectionDir.appendingPathComponent("DSC0001.ARW.xmp").path))
+        #expect(FileManager.default.fileExists(atPath: selectionDir.appendingPathComponent("RAW/DSC0001.ARW").path))
+        #expect(FileManager.default.fileExists(atPath: selectionDir.appendingPathComponent("JPEG/DSC0001.JPG").path))
+        #expect(FileManager.default.fileExists(atPath: selectionDir.appendingPathComponent("RAW/DSC0001.ARW.xmp").path))
 
         // Step 6: Instant Undo
         vm.undoLastAction()
