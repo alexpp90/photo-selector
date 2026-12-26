@@ -6,9 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Added
 
 - Move and Copy file RAW and JPEG into separate folders, `Selection/RAW/` and `Selection/JPEG/`. Sidecars and edits follow the RAW; other formats stay in `Selection/`. On by default, also after an update; Settings → **RAW/JPEG subfolders** switches it off. An opened Selection still shows a RAW+JPEG pair as one photo, and Trash and Undo handle both files.
+- A copied photo stays marked as copied after you reopen the folder; Undo of the copy, or deleting the copy, removes the mark.
+- A folder without photos says so ("No photos", with the folder name) and offers "Open another folder…".
+- VoiceOver reads each filmstrip tile's file name, decision and sharpness, and the sharpness dot differs by shape as well as colour.
+
+### Changed
+
+- `S` opens the sort choice (the four orders of View > Sort By); linked pan keeps only `⌥⌘P`.
+- Failure toasts stack (newest on top, three shown, "+N more" with "Dismiss all") and a newer toast never replaces one. A copied photo's badge reads "Copied to Selection".
+- `H` and `L` no longer move between photos (retired after 0.3.0); the arrow keys, `J` and `K` stay.
+- One name per thing: the score button reads "Score…", duplicates sit in a "Duplicate Group", Undo says "Undone: Move" / "Undone: Copy" / "Undone: Trash", and clipping reads "Blown 3%" / "Crushed 3%" with a symbol on every surface.
+- A failure message stays until you press Esc or close it; moving to another photo no longer removes it.
 
 ### Fixed
 
@@ -20,13 +33,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Duplicate Finder, Keep Highest Score: the sheet no longer freezes while photos are scored; it shows its progress and Cancel keeps the groups.
 - A move to another disk or card now checks the copy (size, written to disk) before it removes the original; a short copy is deleted and the original stays.
 - Opening a very large or slow folder shows the first photo without waiting for the whole listing.
-
-### Changed
-
-- `S` opens the sort choice (the four orders of View > Sort By); linked pan keeps only `⌥⌘P`.
-- Failure toasts stack (newest on top, three shown, "+N more" with "Dismiss all") and a newer toast never replaces one. A copied photo's badge reads "Copied to Selection".
-- `H` and `L` no longer move between photos (retired after 0.3.0); the arrow keys, `J` and `K` stay.
-- One name per thing: the score button reads "Score…", duplicates sit in a "Duplicate Group", Undo says "Undone: Move" / "Undone: Copy" / "Undone: Trash", and clipping reads "Blown 3%" / "Crushed 3%" with a symbol on every surface.
+- Large folders (10,000 photos and more) stay responsive: the filmstrip and the background scoring no longer rework the whole list on every update.
+- Only files that belong to a photo travel with it: a folder, a video or an unrelated file with a similar name is no longer moved, copied or trashed along.
+- Move, Copy and Trash refuse when the folder cannot be read, instead of silently leaving sidecars behind.
+- Find Duplicates never offers a link and the file it points to as duplicates.
+- An undo that fails keeps the decision the photo had.
 
 ## [0.3.0] - 2026-11-13
 
