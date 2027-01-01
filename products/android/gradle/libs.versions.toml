@@ -28,7 +28,7 @@ roomTesting = "2.8.5"
 testRunner = "1.7.0"
 testRules = "1.7.0"
 hiltTesting = "2.60.1"
-mockk = "1.14.12"
+mockk = "1.14.13"
 ktlintGradle = "14.2.0"
 detekt = "2.0.0-alpha.6"
 
